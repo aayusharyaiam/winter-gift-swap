@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/verify-install.mjs",
     "build": "vite build",
+    "test:build": "node --test scripts/build-config.test.mjs",
     "check": "tsc --noEmit"
   },
   "dependencies": {

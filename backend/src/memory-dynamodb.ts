@@ -54,8 +54,8 @@ export class MemoryTable {
     if (command instanceof QueryCommand) {
       const values = input.ExpressionAttributeValues!;
       const [pk, prefix] = [values[':pk'] ?? values[':match'], values[':prefix']];
-      if (input.IndexName || !pk || !prefix) throw new Error('Unsupported query');
-      const rows = [...this.items.values()].filter(item => item.PK === pk && item.SK.startsWith(prefix)
+      if (input.IndexName || !pk || (!prefix && !values[':start'])) throw new Error('Unsupported query');
+      const rows = [...this.items.values()].filter(item => item.PK === pk && (prefix ? item.SK.startsWith(prefix) : item.SK >= values[':start'] && item.SK <= values[':end'])
         && (!input.ExclusiveStartKey || item.SK > input.ExclusiveStartKey.SK)).sort((a, b) => a.SK < b.SK ? -1 : 1);
       if (input.ScanIndexForward === false) rows.reverse();
       return { Items: structuredClone(rows.slice(0, input.Limit)) };

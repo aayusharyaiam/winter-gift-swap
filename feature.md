@@ -266,6 +266,7 @@ The workflow file is `.github/workflows/deploy-backend.yml`. It passes only `Fro
 
 - **Messages.** Plain text, one to 1,000 characters, sent to a participant-only thread. The thread polls every two seconds, with partner details every five seconds. Sources: `backend/src/store.ts` (`messages`, `addMessage`), `backend/src/api.ts` (`/matches/{id}/messages`), `frontend/src/chat.tsx` (`ChatThread`).
 - **Conversation starters.** Exactly three suggestions for the caller, from their wishlist, vibe tags and hobbies plus the partner's wishlist, public tags and broad hobby categories. Cached per match and caller, refreshed when either profile changes, and shown with a fallback. Selecting one fills the composer; it is never sent automatically. Sources: `backend/src/ai.ts` (`chatStarters`), `backend/src/api.ts` (`/matches/{id}/starters`), `frontend/src/chat-starters.tsx`.
+- **Fresh DM after rematch.** Recreated matches start a new visible conversation window at the new match `createdAt`. Older message text and system cards are not returned, even with an old cursor; stale in-flight sends are rejected. Older message rows remain in DynamoDB, while archived meetups and keepsakes stay available. Sources: `backend/src/api.ts` (`GET /matches/{id}/messages`), `backend/src/store.ts` (`messages`, `addMessage`), `frontend/src/chat.tsx`.
 - **Spam warnings.** See the chat spam diagram. Sixth unanswered message adds a warning; fifth warning closes a `CHATTING` chat. The sender sees their count and a closed notice. Sources: `backend/src/store.ts` (`trackSpam`, `closeSpamMatch`, `getWarningCount`), `backend/src/api.ts` (`/matches/{id}/warnings`), `backend/src/contracts.ts` (`spamLimits`), `frontend/src/chat.tsx`.
 - **Partner wishlist and chat tools.** A drawer shows the partner's gifts; the tools menu has block, report and unmatch. Sources: `frontend/src/chat.tsx`, `frontend/src/safety.tsx`.
 
@@ -401,3 +402,7 @@ These are evident from the code and are not features.
 ## Contributors
 
 See [CONTRIBUTIONS.md](CONTRIBUTIONS.md) for the team overview, per-contributor stacks and contributions, representative evidence, and history method. Vijay's AWS account and IAM governance work was integrated by teammates and is not represented by an individual Git author count.
+
+## Amplify deployment incident
+
+Deployment `y7xju8e0av` failed during Vite module resolution before the deployment phase started. The local fix anchors Vite's root and router aliases and runs Gen 3 install/build commands from `frontend`. The [incident note](docs/deployment-y7xju8e0av.md) records AWS evidence, local reproduction limits, and verification steps. Production validation remains pending explicit approval; a local build does not establish a successful hosted build.

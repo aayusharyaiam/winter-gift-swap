@@ -60,6 +60,8 @@ New users can rehearse both gestures and learn how a mutual like, private DM, an
 
 Backend changes pushed to `main` under `backend/` deploy through GitHub Actions. The workflow runs backend and face-check checks, validates/builds the SAM template, deploys the `frostswap` stack in `ap-south-1`, backfills legacy meetup and request activity pointers, then smoke-checks health, face-check and activity routes, authentication, and browser CORS. Backfill is additive and idempotent; it preserves decisions and does not alter photos. It can also be started manually with **Deploy backend**. Set repository variables `AWS_DEPLOY_ROLE_ARN` and `FRONTEND_ORIGIN` only when overriding the workflow defaults. A frontend-only release does not create backend API routes.
 
+The Amplify build failure investigation and local fix for deployment `y7xju8e0av` are documented in [the deployment incident note](docs/deployment-y7xju8e0av.md). The deployment failure occurred before deployment began. The code and local build checks are prepared; validate against production only after explicit approval.
+
 | Check | Result |
 | --- | --- |
 | Lambda Node.js 24 in Mumbai | AWS documents support in all Regions. |

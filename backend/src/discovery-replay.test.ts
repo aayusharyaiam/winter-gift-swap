@@ -5,6 +5,7 @@ import { handler } from './api';
 import { MemoryTable } from './memory-dynamodb';
 import { deterministicFeatures } from './vibe';
 import { demoProfileIds } from './demo-profiles';
+import { addMessage } from './store';
 import { budgetGroup, budgetCeiling, type BudgetTier } from './contracts';
 
 const a = '11111111-1111-4111-8111-111111111111';
@@ -20,7 +21,7 @@ function setup(t: any, status: 'CHATTING' | 'UNMATCHED' = 'CHATTING') {
     if (command instanceof QueryCommand) {
       if (command.input.IndexName) return { Items: [...table.items.values()].filter(item => item.SK === 'PROFILE' &&
         command.input.ExpressionAttributeValues?.[':partition'] === `CAMPUS#${item.campus}#TIER#${budgetGroup(item.budgetTier)}`) };
-      if (!command.input.ExpressionAttributeValues?.[':prefix']) return { Items: [...table.items.values()]
+      if (command.input.ExpressionAttributeValues?.[':pk'] && !command.input.ExpressionAttributeValues?.[':prefix']) return { Items: [...table.items.values()]
         .filter(item => item.PK === command.input.ExpressionAttributeValues?.[':pk']) };
     }
     return table.send(command);
@@ -86,6 +87,33 @@ test('legacy unmatched swipes cannot silently rematch and a fresh request can be
   assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
   assert.equal(accepted.body.matched, true);
   assert.deepEqual(await real(a), []);
+});
+
+test('a rematch starts with an empty DM even after a long old thread, and fresh messages and cursors stay in the new conversation', async t => {
+  const { table, call, swipe } = setup(t);
+  let oldCursor = '';
+  for (let index = 0; index < 120; index++) {
+    const createdAt = new Date(Date.UTC(2026, 0, 1, 1, 0, index)).toISOString();
+    const id = createdAt + '#33333333-3333-4333-8333-333333333333';
+    oldCursor = id;
+    table.put({ PK: 'MATCH#' + pair, SK: 'MSG#' + id, id, createdAt, senderId: a, body: 'Old conversation', type: 'TEXT' });
+  }
+  table.put({ PK: 'USER#' + a, SK: 'MEETUP#archive', lockId: 'archive' });
+  assert.equal((await call(a, 'GET /matches/{id}/messages')).body.length, 100);
+  await call(a, 'POST /matches/{id}/unmatch', {});
+  assert.equal((await call(a, 'GET /matches/{id}/messages')).status, 403);
+  await swipe(a, b, 'RIGHT');
+  await swipe(b, a, 'RIGHT');
+  assert.deepEqual((await call(a, 'GET /matches/{id}/messages')).body, []);
+  assert.deepEqual((await call(b, 'GET /matches/{id}/messages', undefined, pair, { after: oldCursor })).body, []);
+  const sent = await call(a, 'POST /matches/{id}/messages', { type: 'TEXT', body: 'A fresh hello' });
+  assert.equal(sent.status, 201, JSON.stringify(sent.body));
+  const page = await call(b, 'GET /matches/{id}/messages', undefined, pair, { after: oldCursor });
+  assert.deepEqual(page.body.map((row: any) => row.body), ['A fresh hello']);
+  assert.deepEqual((await call(b, 'GET /matches/{id}/messages', undefined, pair, { after: sent.body.id })).body, []);
+  assert.ok(table.get('USER#' + a, 'MEETUP#archive'));
+  const stale = { id: oldCursor, createdAt: old, senderId: a, body: 'Stale in-flight message' };
+  await assert.rejects(addMessage(pair, stale, b, old), { name: 'TransactionCanceledException' });
 });
 
 test('reports keep both users out of each other’s discovery and stale swipe attempts are refused', async t => {

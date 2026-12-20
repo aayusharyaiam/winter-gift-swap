@@ -464,13 +464,16 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
     let messageTimer: ReturnType<typeof setTimeout>;
     let detailsTimer: ReturnType<typeof setTimeout>;
     let cursor: string | undefined;
+    let conversationCreatedAt: string | undefined;
+    let conversationVersion = 0;
 
     async function pollMessages() {
       try {
         if (!document.hidden) {
           const path = `/matches/${matchId}/messages${cursor ? '?after=' + encodeURIComponent(cursor) : ''}`;
+          const version = conversationVersion;
           const page = await api<ThreadMessage[]>(path, 'GET', undefined, request.signal);
-          if (request.signal.aborted) return;
+          if (request.signal.aborted || version !== conversationVersion) return;
           setMessageStatus('ready');
           if (!page.length) return;
           cursor = page.at(-1)?.id;
@@ -497,8 +500,18 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
       try {
         if (!document.hidden) {
           const [matches, state] = await Promise.all([api<MatchCard[]>('/matches', 'GET', undefined, request.signal), api<MeetupState>(`/matches/${matchId}/meetup`, 'GET', undefined, request.signal)]);
-          if (!request.signal.aborted) setMeetup(state);
-          if (!request.signal.aborted) setMatch(matches.find(item => item.matchId === matchId));
+          if (request.signal.aborted) return;
+          const current = matches.find(item => item.matchId === matchId);
+          if (current && conversationCreatedAt && current.createdAt !== conversationCreatedAt) {
+            conversationVersion++;
+            cursor = undefined;
+            setMessages([]);
+            setDraft('');
+            setPendingText('');
+          }
+          if (current) conversationCreatedAt = current.createdAt;
+          setMeetup(state);
+          setMatch(current);
         }
       } catch {
         // Message polling continues independently when partner details are unavailable.
@@ -571,7 +584,8 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   }
 
   const meetupPath = '/chat/' + matchId + '/meetup';
-  const sortedMessages = [...messages].sort((a, b) => a.id.localeCompare(b.id));
+  const sortedMessages = messages.filter(message => !match?.createdAt || message.createdAt >= match.createdAt)
+    .sort((a, b) => a.id.localeCompare(b.id));
 
   return (
     <section className="comic-card thread-shell">
@@ -686,7 +700,7 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
         )}
       </div>
 
-      {match && messageStatus === 'ready' && !messages.some(message => message.senderId === actor && !('meetupPayload' in message) && !('proposalPayload' in message)) &&
+      {match && messageStatus === 'ready' && !sortedMessages.some(message => message.senderId === actor && !('meetupPayload' in message) && !('proposalPayload' in message)) &&
         <ChatStarters matchId={matchId} peer={match.peer} disabled={busy} onSelect={text => {
           setDraft(text);
           composer.current?.focus();

@@ -7,6 +7,8 @@ frontend:
         - npm ci --prefix frontend
     build:
       commands:
+        - npm --prefix frontend run test:build
+        - npm --prefix frontend run check
         - npm --prefix frontend run build
   artifacts:
     baseDirectory: frontend/dist

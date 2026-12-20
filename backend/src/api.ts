@@ -422,13 +422,13 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         if (event.routeKey.startsWith('GET')) {
           const cursor = event.queryStringParameters?.after;
           if (cursor && !/^[\dTZ:.\-]{24}#[\da-f-]{36}$/i.test(cursor)) return failure(400, 'INVALID_CURSOR', 'Invalid message cursor.');
-          return json(200, await store.messages(match.matchId, cursor));
+          return json(200, await store.messages(match.matchId, cursor, match.createdAt));
         }
         const createdAt = new Date().toISOString();
         const input = messageInput.parse(body);
         const otherUser = match.userA === id ? match.userB : match.userA;
         const message = { id: `${createdAt}#${randomUUID()}`, senderId: id, body: input.body, createdAt };
-        await store.addMessage(match.matchId, message, otherUser);
+        await store.addMessage(match.matchId, message, otherUser, match.createdAt);
         return json(201, message);
       }
       default:

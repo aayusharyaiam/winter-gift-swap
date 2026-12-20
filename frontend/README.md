@@ -10,6 +10,8 @@ Chat offers conversation starters generated from your wishlist, vibe tags and ho
 
 Meetup proposals, acceptances, rejections and cancellations appear as centered system cards in the DM, separate from left/right aligned chat messages. Sending a proposal counts as the sender's acceptance; the other participant can accept from the chat or planner to lock that revision. A change creates a new revision. Either participant can reject or cancel a pending proposal; these actions notify the other participant.
 
+After unmatch and a fresh mutual match, the DM starts with no messages from the previous conversation. Old message rows remain in DynamoDB but are outside the new match's conversation time window; archived meetups and keepsake photos remain intact. Poll state, cursor and draft text reset when the match is recreated.
+
 Chat also shows a spam warning from your own count (`/matches/{id}/warnings`) once you have sent more than five messages in a row without a reply. Five warnings close a chat that is not a confirmed meetup, and the thread then shows a closed notice. A reply from your partner resets the unanswered count but not the warnings.
 
 **Badges** (`/achievements`) lists achievements computed in the browser (`src/badges.ts`) from your current matches, completed meetups, verified swaps and wishlist. Nothing is stored on the backend. Locked secret badges show a generic name and hide their goal until unlocked.
@@ -29,9 +31,9 @@ Run `npm ci` and `npm run dev` in this directory. Without the three AWS values, 
 
 ## Frontend production build
 
-Amplify installs the frontend from `frontend/package-lock.json`. Keep the direct `react-router` and `react-router-dom` dependencies pinned to the same version: the app imports both packages, including router exports used by `react-router-dom`. Vite deduplicates those packages and Zod so shared backend validators and frontend imports resolve to the frontend installation. The frontend TypeScript config likewise points Zod resolution at `frontend/node_modules`.
+Amplify installs the frontend from `frontend/package-lock.json`. Gen 3 install and build commands explicitly run from `frontend`. Keep the direct `react-router` and `react-router-dom` dependencies pinned to the same version: the app imports both packages, including router exports used by `react-router-dom`. Vite anchors `root` to the frontend directory, deduplicates router and Zod packages, and aliases the router browser modules to their pinned frontend installation. Shared backend validators resolve Zod from the frontend installation.
 
-To reproduce the frontend-only production build from a clean checkout, run `npm ci`, `npm run check`, and `npm run build` in this directory. The production bundle may report a large-chunk advisory; that advisory does not fail the build.
+To reproduce the frontend-only production build from a clean checkout, run `npm ci`, `npm run test:build`, `npm run check`, and `npm run build` in this directory. `test:build` verifies router and Zod resolution from both repository-root and frontend launch contexts and checks that router modules are not externalized. A prebuild install check reports safe package versions and installed paths and fails on inconsistent/missing router packages without exposing environment values. The production bundle may report a large-chunk advisory; that advisory does not fail the build. The local check is not hosted production validation; see the [Amplify incident note](../docs/deployment-y7xju8e0av.md).
 
 For the judge stage only, set `VITE_DEMO_MODE_ENABLED=true` and optionally `VITE_ALLOW_DEMO_BYPASS=true` in tandem with the backend parameters. The lock screen shows the outcome countdown and the final reputation once resolved. Camera scanning and geolocation require a secure browser context.
 

@@ -350,21 +350,23 @@ export async function matches(id: string) {
   return rows.filter(row => row !== null).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-export async function messages(id: string, after?: string) {
+export async function messages(id: string, after?: string, since?: string) {
   const page = await db.send(new QueryCommand({
-    TableName: table(), KeyConditionExpression: 'PK = :match AND begins_with(SK, :prefix)',
-    ExpressionAttributeValues: { ':match': matchKey(id), ':prefix': 'MSG#' }, ConsistentRead: true, Limit: 100,
-    ...(after && { ExclusiveStartKey: { PK: matchKey(id), SK: 'MSG#' + after } }),
+    TableName: table(), KeyConditionExpression: since ? 'PK = :match AND SK BETWEEN :start AND :end' : 'PK = :match AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: { ':match': matchKey(id), ...(since ? { ':start': 'MSG#' + since, ':end': 'MSG#\uffff' } : { ':prefix': 'MSG#' }) },
+    ConsistentRead: true, Limit: 100,
+    ...(after && (!since || after >= since) && { ExclusiveStartKey: { PK: matchKey(id), SK: 'MSG#' + after } }),
   }));
   return (page.Items ?? []).map(({ id, senderId, body, createdAt, type, proposalPayload, meetupPayload, event, actorId }) => type === 'SWAP_PROPOSAL'
     ? { id, senderId, createdAt, type, proposalPayload }
     : type === 'MEETUP' ? { id, senderId, createdAt, type, meetupPayload, event, actorId } : { id, senderId, body, createdAt }) as ThreadMessage[];
 }
-export async function addMessage(id: string, message: ChatMessage, receiverId: string) {
+export async function addMessage(id: string, message: ChatMessage, receiverId: string, conversationCreatedAt?: string) {
   await db.send(new TransactWriteCommand({ TransactItems: [
     { ConditionCheck: { TableName: table(), Key: { PK: matchKey(id), SK: 'META' },
-      ConditionExpression: 'attribute_exists(PK) AND #status <> :blocked AND #status <> :unmatched',
-      ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':blocked': 'BLOCKED', ':unmatched': 'UNMATCHED' },
+      ConditionExpression: 'attribute_exists(PK) AND #status <> :blocked AND #status <> :unmatched' + (conversationCreatedAt ? ' AND createdAt = :conversation' : ''),
+      ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':blocked': 'BLOCKED', ':unmatched': 'UNMATCHED',
+        ...(conversationCreatedAt && { ':conversation': conversationCreatedAt }) },
     } },
     { Put: { TableName: table(), Item: { PK: matchKey(id), SK: 'MSG#' + message.id, type: 'TEXT', ...message } } },
   ] }));
