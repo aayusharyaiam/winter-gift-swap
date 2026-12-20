@@ -21,3 +21,8 @@ Aayush's original backend work integrated Amazon Bedrock for wishlist tagging an
 - **Krishna Vipul:** [frontend/auth/chat foundation](https://github.com/aayusharyaiam/winter-gift-swap/commit/0bc3a38) and [achievements and spam warnings](https://github.com/aayusharyaiam/winter-gift-swap/commit/0d1b0e9).
 
 Commit and pull request listings: [repository commits](https://github.com/aayusharyaiam/winter-gift-swap/commits/main/) and [pull requests](https://github.com/aayusharyaiam/winter-gift-swap/pulls?q=is%3Apr+is%3Amerged).
+
+### Vijay — Cloud Infrastructure, Frontend & Documentation Lead
+* **AWS Account & IAM Governance:** Provisioned the project's AWS environment, created dedicated least-privilege IAM users and policies (`Backend-krish`), and configured secure CLI access standardized on **`ap-south-1`**.
+* **Frontend Development & Hosting:** Built and integrated frontend components, configured **AWS Amplify Hosting** connected to the GitHub repository, and wired up environment configurations with the SAM/Node.js backend services (API Gateway, Cognito, DynamoDB, Step Functions).
+* **Technical Documentation & Team Onboarding:** Authored deployment guides, developer onboarding checklists, and repository documentation to streamline cross-team collaboration.
