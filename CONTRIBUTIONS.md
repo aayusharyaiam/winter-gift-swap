@@ -1,6 +1,6 @@
 # Contributions
 
-The project was built by a team across frontend, backend, cloud infrastructure, product features and project work. This summary combines reviewed Git history with user-confirmed credit for work integrated by teammates.
+The project was built by a team across frontend, backend, cloud infrastructure, product features and project work. This summary combines reviewed Git history with team-confirmed credit for work integrated by teammates.
 
 ## Aayush Arya
 
@@ -28,11 +28,13 @@ The project was built by a team across frontend, backend, cloud infrastructure, 
 
 ## Vijay
 
+**Role:** Cloud infrastructure, frontend and documentation lead.
+
 **Stack and focus:** AWS environment and IAM governance, React frontend and Figma design, Amplify Hosting, SAM/Node.js service integration, and technical documentation.
 
-**Contributions:** Team-confirmed work includes provisioning the AWS environment; creating dedicated IAM users and policies, including the Backend-krish user; and standardizing secure CLI access in `ap-south-1`. Vijay also built and integrated frontend components and contributed Figma designs; configured GitHub-connected Amplify Hosting and environment wiring to the SAM/Node.js backend services (API Gateway, Cognito, DynamoDB and Step Functions); and authored deployment guides, developer onboarding checklists and repository documentation.
+**Contributions:** Team-confirmed work includes provisioning the project's AWS environment; creating dedicated least-privilege IAM users and policies, including the `Backend-krish` user; and standardizing secure CLI access in `ap-south-1`. Vijay also built and integrated frontend components and contributed Figma designs; configured GitHub-connected Amplify Hosting and environment wiring to SAM/Node.js backend services (API Gateway, Cognito, DynamoDB and Step Functions); and authored deployment guides, developer onboarding checklists and repository documentation.
 
-**Evidence and attribution:** This contribution record is confirmed by Aayush Arya. The work was integrated and committed through teammates, so commit-author counts do not represent Vijay's contribution. No individual GitHub handle or commit count is asserted here. The IAM description records the reported contribution and is not an audit of current AWS policies.
+**Evidence and attribution:** This contribution record is confirmed by Aayush Arya. The work was integrated and committed through teammates, so commit-author counts do not represent Vijay's contribution. No individual GitHub handle or commit count is asserted. The IAM description records the reported contribution and is not an audit of current AWS policies.
 
 ## AI and ranking work
 
@@ -40,7 +42,7 @@ Aayush's original backend work integrated Amazon Bedrock for wishlist tagging an
 
 ## Method and scope
 
-The GitHub `main` snapshot reviewed here contains 74 commits through `91e022c`, with nine pull requests. The local history reviewed through `81c362b` contains 76 commits total, including two local commits. Aayush authored 36 non-merge commits in the GitHub snapshot plus two local follow-ups; Krish authored 21 non-merge commits; Krishna Vipul authored two non-merge commits. The GitHub snapshot also contains 15 merge commits (10 by Aayush and five by Krish). Vijay's acknowledgment is based on user confirmation, not an individual Git author count.
+The GitHub `main` snapshot reviewed here contains 74 commits through `91e022c`, with nine pull requests. The local history reviewed through `81c362b` contains 76 commits total, including two local commits. Aayush authored 36 non-merge commits in the GitHub snapshot plus two local follow-ups; Krish authored 21 non-merge commits; Krishna Vipul authored two non-merge commits. The GitHub snapshot also contains 15 merge commits (10 by Aayush and five by Krish). Vijay's acknowledgment is based on team confirmation, not an individual Git author count.
 
 Author identities `Aayush`/`Aayush Arya` and `Krish`/`ikrishagarwal` were grouped by matching repository and GitHub history. Four local commits through the review point include AI co-author trailers: `38d2a9a` and merge commits `82c7b28`, `590acd5`, and `0dfba47`.
 
