@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { fetchAuthSession, signOut } from 'aws-amplify/auth';
-import { ArrowLeft, ArrowRight, BookOpen, Compass, Gift, MapPin, MessageCircle, UserRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Compass, Gift, MapPin, MessageCircle, Trophy, UserRound } from 'lucide-react';
 import { categories, tiers, type Card, type Profile, type Wishlist } from '../../backend/src/contracts';
 import { api, ApiError, configured } from './api';
 import { AuthForm } from './auth';
@@ -33,6 +33,7 @@ import { LockedMeetup } from './meetup';
 import { PrivateSelfie } from './selfie';
 import { ProfileCompletionGate, ProfilePage } from './profile';
 import { WishlistActivity } from './wishlist-activity';
+import { AchievementsPage } from './achievements';
 import { RequestNotifications } from './request-notifications';
 import { budgetLabels, WishlistBudget } from './budget';
 import { LegalPage, legalPages } from './legal';
@@ -570,6 +571,9 @@ function App() {
                       <span className="nav-badge">{configured ? matchCount : getLocalMatches().length}</span>
                     )}
                   </NavLink>
+                  <NavLink to="/achievements">
+                    <Trophy size={19} /> Badges
+                  </NavLink>
                   <NavLink to="/wishlist"><Gift size={19} /> Wishlist</NavLink>
                   <NavLink to="/guide">
                     <BookOpen size={19} /> Guide
@@ -585,6 +589,15 @@ function App() {
                       onComplete={() => navigate(profile ? '/deck' : '/onboarding')}
                       finishLabel={profile ? 'Back to wishlists' : 'Create my wishlist'}
                     />
+                  }
+                />
+                <Route
+                  path="/achievements"
+                  element={
+                    profile ? <AchievementsPage
+                      profile={profile}
+                      matchCount={configured ? matchCount : getLocalMatches().length}
+                    /> : <Navigate replace to="/onboarding" />
                   }
                 />
                 <Route

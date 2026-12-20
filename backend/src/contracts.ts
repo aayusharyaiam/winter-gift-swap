@@ -25,6 +25,9 @@ export type Profile = {
 };
 export type Card = Pick<Profile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore'> & { verifiedSwapper: boolean; sharedInterests: string[]; reviewSummary?: ReviewSummary; isDemo?: boolean };
 
+export const spamLimits = { unansweredMessages: 5, warnings: 5 } as const;
+export type SpamStatus = { warningCount: number; banned: boolean };
+
 export type Match = {
   matchId: string;
   userA: string;

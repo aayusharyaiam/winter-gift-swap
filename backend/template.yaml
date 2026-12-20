@@ -376,6 +376,12 @@ Resources:
             ApiId: !Ref Api
             Path: "/matches/{id}/messages"
             Method: POST
+        GetSpamWarnings:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/matches/{id}/warnings"
+            Method: GET
         GetMeetup:
           Type: HttpApi
           Properties:

@@ -14,7 +14,7 @@ import {
   Send,
   Sparkles,
 } from 'lucide-react';
-import type { ChatMessage, MeetupState, Spot, ThreadMessage } from '../../backend/src/contracts';
+import { spamLimits, type ChatMessage, type MeetupState, type SpamStatus, type Spot, type ThreadMessage } from '../../backend/src/contracts';
 import venueConfig from '../../backend/src/spots.json';
 import { api, ApiError, configured } from './api';
 import {
@@ -392,6 +392,11 @@ function MeetupPage({ actor, matchId }: { actor: string; matchId: string }) {
   </section>;
 }
 
+async function loadSpam(matchId: string, signal?: AbortSignal) {
+  try { return await api<SpamStatus>(`/matches/${matchId}/warnings`, 'GET', undefined, signal); }
+  catch { return undefined; } // Warnings are informational and must not interrupt the chat.
+}
+
 function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   const [match, setMatch] = useState<MatchCard>();
   const [meetup, setMeetup] = useState<MeetupState>();
@@ -405,6 +410,7 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   const [busy, setBusy] = useState(false);
   const [pendingText, setPendingText] = useState('');
   const [error, setError] = useState('');
+  const [spam, setSpam] = useState<SpamStatus>({ warningCount: 0, banned: false });
   const chatLog = useRef<HTMLDivElement>(null);
   const followMessages = useRef(true);
   const composer = useRef<HTMLInputElement>(null);
@@ -442,7 +448,15 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
         }
       } catch (cause) {
         if (request.signal.aborted) return;
-        if (cause instanceof ApiError && cause.status === 403) { navigate('/matches', { replace: true }); return; }
+        if (cause instanceof ApiError && cause.status === 403) {
+          const status = await loadSpam(matchId, request.signal);
+          if (request.signal.aborted) return;
+          request.abort();
+          clearTimeout(detailsTimer);
+          if (status?.banned) setSpam(status);
+          else navigate('/matches', { replace: true });
+          return;
+        }
         setMessageStatus('error');
       } finally {
         if (!request.signal.aborted) messageTimer = setTimeout(pollMessages, 2000);
@@ -465,6 +479,7 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
 
     void pollMessages();
     void pollDetails();
+    void loadSpam(matchId, request.signal).then(status => { if (status && !request.signal.aborted) setSpam(status); });
     return () => {
       request.abort();
       clearTimeout(messageTimer);
@@ -475,7 +490,7 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   useEffect(() => {
     const log = chatLog.current;
     if (log && followMessages.current) log.scrollTop = log.scrollHeight;
-  }, [busy, messages.length, partnerTyping]);
+  }, [busy, messages.length, partnerTyping, spam]);
 
   async function meetupAction(action: 'confirm' | 'reject', revision: number) {
     if (actionBusy) return;
@@ -508,6 +523,8 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
         const message = await api<ChatMessage>(`/matches/${matchId}/messages`, 'POST', { type: 'TEXT', body: clean });
         setMessages(current => (current.some(item => item.id === message.id) ? current : [...current, message]));
         setDraft('');
+        const status = await loadSpam(matchId);
+        if (status) setSpam(status);
       }
     } catch (cause) {
       setDraft(text);
@@ -658,14 +675,27 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
           aria-label="Message"
           placeholder="Write a message…"
           maxLength={1000}
-          readOnly={busy}
+          readOnly={busy || spam.banned}
           value={draft}
           onChange={event => setDraft(event.target.value)}
         />
-        <button className="button primary" disabled={!draft.trim() || busy} aria-label={error ? 'Retry send' : 'Send message'}>
+        <button className="button primary" disabled={!draft.trim() || busy || spam.banned} aria-label={error ? 'Retry send' : 'Send message'}>
           <Send size={18} aria-hidden="true" />
         </button>
       </form>
+
+      {spam.banned ? (
+        <div className="spam-notice" role="alert">
+          <strong>This chat has been closed</strong>
+          <p>You sent too many messages without a reply.</p>
+          <Link className="button secondary compact-btn" to="/matches">Back to matches</Link>
+        </div>
+      ) : spam.warningCount > 0 && (
+        <div className="spam-notice" role="status">
+          <strong>Spam warning {Math.min(spam.warningCount, spamLimits.warnings)} of {spamLimits.warnings}</strong>
+          <p>You’ve sent several messages in a row. Please wait for your partner to reply. The chat can close at {spamLimits.warnings} warnings.</p>
+        </div>
+      )}
 
       {error && (
         <p className="error" role="alert">

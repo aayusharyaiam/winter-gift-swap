@@ -848,3 +848,49 @@ input:focus, select:focus, textarea:focus {
 .presence-dot.online { background: #16834b; box-shadow: 0 0 0 2px #16834b20; }
 .ai-badge { color: var(--purple); background: var(--purple-light); border-radius: 8px; padding: .2rem .4rem; }
 .demo-description { font-size: .85rem; }
+
+/* Spam notice */
+.spam-notice { margin: .75rem 0; padding: .75rem 1rem; border: 2px solid var(--orange); border-radius: 12px; background: #fff0df; color: var(--ink); }
+.spam-notice p { margin: .25rem 0; }
+
+/* Achievements */
+.achievement-hero { display: flex; align-items: center; justify-content: space-between; gap: 2rem; padding: 1.5rem 0; }
+.achievement-hero p, .badge-desc { margin: 0; color: var(--muted); }
+.floating-badges { display: flex; gap: .5rem; }
+.achievement-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: 1rem 0 2rem; }
+.stat-card { padding: 1.25rem 1rem; border: var(--border-black); border-radius: 22px; background: var(--paper); text-align: center; }
+.stat-value { font-size: 2rem; font-weight: 800; }
+.stat-label, .progress-text { font-size: .82rem; color: var(--muted); }
+.badge-category-filter { display: flex; gap: .5rem; margin: 1.5rem 0; padding-bottom: .5rem; overflow-x: auto; }
+.filter-pill { flex: none; padding: .5rem 1rem; border: 2px solid #ded3c0; border-radius: 20px; background: #fff8ed; color: var(--ink); font-weight: 800; cursor: pointer; }
+.filter-pill.active { border-color: var(--ink); background: #ff7900; color: #1a0a00; }
+.badge-collection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1.25rem; }
+.badge-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: .65rem; padding: 1.25rem 1rem; border: var(--border-black); border-radius: 22px; background: var(--paper); text-align: center; }
+.badge-card:hover { box-shadow: var(--shadow-md); }
+.badge-lock { position: absolute; top: 1rem; right: 1rem; color: var(--muted); }
+.badge-name { margin: 0; font-size: 1.1rem; }
+.badge-name button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.badge-name button::after { position: absolute; inset: 0; border-radius: 20px; content: ''; }
+.badge-name button:focus-visible { outline: none; }
+.badge-name button:focus-visible::after { outline: 3px solid var(--purple); }
+.rarity-badge { padding: .2rem .6rem; border: 1px solid var(--ink); border-radius: 999px; background: #ffe5d2; color: #1a0a00; font-size: .7rem; font-weight: 700; text-transform: uppercase; }
+.rarity-badge.silver { background: #e8e4f0; }
+.rarity-badge.gold { background: #ffeaa7; }
+.rarity-badge.platinum { background: #e0f7fa; }
+.rarity-badge.diamond { background: #cfefff; }
+.badge-progress { width: 100%; margin-top: auto; }
+.badge-track { height: 8px; margin: .4rem 0; border-radius: 4px; background: #ded3c0; overflow: hidden; }
+.badge-track-filled { height: 100%; background: #ff7900; }
+.showcase-grid { display: flex; flex-wrap: wrap; gap: 1rem; }
+.showcase-badge { display: grid; justify-items: center; gap: .4rem; width: 110px; font-size: .8rem; text-align: center; }
+.badge-detail-modal { width: min(460px, calc(100% - 2rem)); padding: 0; border: var(--border-black); border-radius: 26px; background: var(--paper); color: var(--ink); }
+.badge-detail-modal::backdrop { background: rgb(26 10 0 / 58%); }
+.badge-detail-content { position: relative; display: flex; flex-direction: column; align-items: center; gap: .75rem; padding: 2rem 1.5rem; text-align: center; }
+.badge-detail-name { margin: 0; }
+.badge-detail-criteria { margin: 0; }
+.badge-detail-close { position: absolute; top: 1rem; right: 1rem; padding: .5rem; border: 0; background: none; color: inherit; cursor: pointer; }
+@media (max-width: 680px) {
+  .achievement-hero { flex-direction: column; align-items: flex-start; gap: 1rem; padding: 1rem 0; }
+  .achievement-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .badge-collection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+}
