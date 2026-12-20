@@ -23,7 +23,7 @@ The three team specs in `awh.zip` use the original working name FrostSwap.
 - [Frontend](frontend/README.md) contains the active React/Vite app for Amplify Hosting.
 - [Backend](backend/README.md) contains the active SAM stack, Lambda endpoints, and judge-seeding instructions.
 - [Feature guide](feature.md) describes every feature, the architecture diagrams, the API routes and known limitations.
-- [Contributions](CONTRIBUTIONS.md) summarizes the team, each contributor's work, representative evidence, and the limits of commit-based counts, including Vijay's AWS/IAM, frontend/Figma, Amplify integration and documentation contributions confirmed by the project team.
+- [Contributions](CONTRIBUTIONS.md) summarizes the team, each contributor's work, representative evidence, and the limits of commit-based counts, including Vijay's AWS account and IAM governance contributions.
 - [Progress by spec block](docs/progress.md) and the [submission draft](docs/submission.md) track the handoff.
 
 ```text

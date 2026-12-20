@@ -6,15 +6,15 @@ The project was built by a team across frontend, backend, cloud infrastructure, 
 
 **Stack:** React, TypeScript, Vite; Node.js/TypeScript Lambda, DynamoDB, Cognito, Step Functions, AWS SAM and GitHub Actions.
 
-**Contributions:** Campus app foundation and backend/trust flow; original Amazon Bedrock wishlist tagging and icebreaker integration; major app and auth work; meetups, reviews and chat; profile and discovery; deployment; and recent request/notification features.
+**Contributions:** Campus app foundation and backend/trust flow; original Amazon Bedrock wishlist tagging and icebreaker integration; major app and auth work; meetups, reviews and chat; profile and discovery; set up the GitHub Actions CI/CD pipeline; authored deployment guides, developer onboarding checklists and repository documentation; and delivered recent request/notification features.
 
 **Evidence:** [campus app foundation](https://github.com/aayusharyaiam/winter-gift-swap/commit/c741e11), [Bedrock wishlist generation](https://github.com/aayusharyaiam/winter-gift-swap/commit/e803111), [trust workflow and QR](https://github.com/aayusharyaiam/winter-gift-swap/commit/8c5d79d), [app redesign](https://github.com/aayusharyaiam/winter-gift-swap/commit/07187ca), [face check](https://github.com/aayusharyaiam/winter-gift-swap/commit/d4b3fc3), [chat starters](https://github.com/aayusharyaiam/winter-gift-swap/commit/7b69c4c), [activity archive](https://github.com/aayusharyaiam/winter-gift-swap/commit/174f0c3), and local follow-ups [notification centre](https://github.com/aayusharyaiam/winter-gift-swap/commit/0dfba47) and [clear-all and meetup actions](https://github.com/aayusharyaiam/winter-gift-swap/commit/81c362b).
 
 ## Krish
 
-**Stack:** TypeScript/React and AWS SAM; AI/ML service integration and weighted ranking, AWS Location, meetup and keepsake features.
+**Stack:** TypeScript/React, Figma, AWS Amplify Hosting and SAM/Node.js integration; AI/ML service integration and weighted ranking, AWS Location, meetup and keepsake features.
 
-**Contributions:** Repository setup and CI, Cognito subject validation, private vibe onboarding, OpenRouter migration and validated generation with deterministic fallbacks, rule-weighted similarity ranking, venue search, proposal actions, keepsakes, legal pages and mobile navigation.
+**Contributions:** Repository setup and CI, Cognito subject validation, private vibe onboarding, OpenRouter migration and validated generation with deterministic fallbacks, rule-weighted similarity ranking, venue search, proposal actions, keepsakes, legal pages and mobile navigation. Krish also integrated frontend components and contributed Figma designs; configured GitHub-connected Amplify Hosting and environment wiring to SAM/Node.js backend services (API Gateway, Cognito, DynamoDB and Step Functions).
 
 **Evidence:** [repository workspace](https://github.com/aayusharyaiam/winter-gift-swap/commit/c5ee42c), [private vibe, OpenRouter migration and ranking](https://github.com/aayusharyaiam/winter-gift-swap/commit/6686355), [AWS Location search](https://github.com/aayusharyaiam/winter-gift-swap/commit/9b9fb2a), and [meetup proposal actions](https://github.com/aayusharyaiam/winter-gift-swap/commit/aca8fde).
 
@@ -28,13 +28,13 @@ The project was built by a team across frontend, backend, cloud infrastructure, 
 
 ## Vijay
 
-**Role:** Cloud infrastructure, frontend and documentation lead.
+**Role:** AWS account and IAM governance.
 
-**Stack and focus:** AWS environment and IAM governance, React frontend and Figma design, Amplify Hosting, SAM/Node.js service integration, and technical documentation.
+**Stack and focus:** AWS environment provisioning, IAM users and policies, and secure CLI setup in `ap-south-1`.
 
-**Contributions:** Team-confirmed work includes provisioning the project's AWS environment; creating dedicated least-privilege IAM users and policies, including the `Backend-krish` user; and standardizing secure CLI access in `ap-south-1`. Vijay also built and integrated frontend components and contributed Figma designs; configured GitHub-connected Amplify Hosting and environment wiring to SAM/Node.js backend services (API Gateway, Cognito, DynamoDB and Step Functions); and authored deployment guides, developer onboarding checklists and repository documentation.
+**Contributions:** Provisioned the project's AWS environment; created dedicated least-privilege IAM users and policies, including the `Backend-krish` user; and standardized secure CLI access in `ap-south-1`.
 
-**Evidence and attribution:** This contribution record is confirmed by Aayush Arya. The work was integrated and committed through teammates, so commit-author counts do not represent Vijay's contribution. No individual GitHub handle or commit count is asserted. The IAM description records the reported contribution and is not an audit of current AWS policies.
+**Evidence and attribution:** The work was integrated and committed through teammates, so commit-author counts do not represent Vijay's contribution. No individual GitHub handle or commit count is asserted. The IAM description records the reported contribution and is not an audit of current AWS policies.
 
 ## AI and ranking work
 
