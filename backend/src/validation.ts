@@ -1,7 +1,7 @@
 import { demoProfileIds } from './demo-profiles';
 import { z } from 'zod';
 import { indianStates } from './locations';
-import { categories, reportReasons, tiers, type ProfileDetails } from './contracts';
+import { categories, notificationLimit, reportReasons, tiers, type ProfileDetails } from './contracts';
 
 export const budgetSchema = z.object({ budgetTier: z.enum(tiers) }).strict();
 const wishlistItem = z.object({ name: z.string().trim().min(1).max(60), category: z.enum(categories) }).strict();
@@ -59,6 +59,10 @@ export const meetupEditInput = meetupRevision.extend({
   demoMode: z.boolean().optional(),
 });
 export const meetupConfirmInput = meetupRevision;
+export const notificationInput = z.object({
+  action: z.enum(['READ', 'CLEAR']),
+  ids: z.array(z.string().regex(/^[\dTZ:.\-]{24}#[\da-f-]{36}$/i)).min(1).max(notificationLimit),
+}).strict();
 
 export const presenceInput = z.object({
   lat: z.number().min(-90).max(90),

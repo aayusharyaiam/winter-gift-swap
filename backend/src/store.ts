@@ -8,12 +8,13 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type QueryCommandInput } from '@aws-sdk/lib-dynamodb';
 import { summarizeReviews, type StoredReview } from './review-summary';
 import type { MeetupReview, PendingMeetupReview, ChatStarterState } from './contracts';
-import { budgetGroup, compatibleBudgets, spamLimits } from './contracts';
-import type { ProfileDetails, BudgetTier, Card, ChatMessage, LockView, Match, MeetupDraft, Spot, Outcome, Profile, ProposalMessage, ThreadMessage } from './contracts';
+import { budgetGroup, compatibleBudgets, notificationLimit, spamLimits } from './contracts';
+import type { AppNotification, MeetupEvent, NotificationKind, ProfileDetails, BudgetTier, Card, ChatMessage, LockView, Match, MeetupDraft, Spot, Outcome, Profile, ProposalMessage, ThreadMessage } from './contracts';
 
 import { evaluate, evaluationTime, reputationEffect, trustSettings } from './trust';
 
-const db = DynamoDBDocumentClient.from(new DynamoDBClient({ endpoint: process.env.DYNAMODB_ENDPOINT }));
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({ endpoint: process.env.DYNAMODB_ENDPOINT }),
+  { marshallOptions: { removeUndefinedValues: true } });
 const table = () => process.env.TABLE_NAME ?? 'FrostSwapTable';
 const user = (id: string) => 'USER#' + id;
 const matchKey = (id: string) => 'MATCH#' + id;
@@ -147,6 +148,41 @@ export async function saveSwipe(actor: string, target: string, direction: 'LEFT'
   return true;
 }
 
+const notificationKey = (actor: string, id: string) => ({ PK: user(actor), SK: 'NOTIFICATION#' + id });
+type NotificationDetails = Pick<AppNotification, 'kind' | 'matchId' | 'spotName' | 'meetupTime'>;
+
+/** Notifications expire after 30 days so an ignored list cannot grow forever. */
+function notificationPut(recipient: string, details: NotificationDetails) {
+  const createdAt = new Date().toISOString();
+  const id = createdAt + '#' + randomUUID();
+  return { Put: { TableName: table(), Item: { ...notificationKey(recipient, id), id, createdAt, read: false, ...details,
+    expiresAt: Math.floor(Date.now() / 1000) + 30 * 86_400 } } };
+}
+
+export async function notifyUser(recipient: string, details: NotificationDetails) {
+  // The action that caused this has already succeeded, so a failure here must not fail the request.
+  try { await db.send(new PutCommand(notificationPut(recipient, details).Put)); }
+  catch (error) { console.error('Notification failed', error); }
+}
+
+export async function notifications(actor: string): Promise<AppNotification[]> {
+  const page = await db.send(new QueryCommand({ TableName: table(), KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: { ':pk': user(actor), ':prefix': 'NOTIFICATION#' }, ScanIndexForward: false, Limit: notificationLimit, ConsistentRead: true }));
+  return (page.Items ?? []).filter(item => Number(item.expiresAt) > Date.now() / 1000)
+    .map(({ id, kind, createdAt, read, matchId, spotName, meetupTime }) => ({ id, kind, createdAt, read, matchId, spotName, meetupTime }) as AppNotification);
+}
+
+export async function updateNotifications(actor: string, action: 'READ' | 'CLEAR', ids: string[]) {
+  await Promise.all([...new Set(ids)].map(async id => {
+    const target = { TableName: table(), Key: notificationKey(actor, id) };
+    if (action === 'CLEAR') { await db.send(new DeleteCommand(target)); return; }
+    try {
+      await db.send(new UpdateCommand({ ...target, UpdateExpression: 'SET #read = :read', ConditionExpression: 'attribute_exists(PK)',
+        ExpressionAttributeNames: { '#read': 'read' }, ExpressionAttributeValues: { ':read': true } }));
+    } catch (error) { if (!isConditional(error)) throw error; } // Already cleared elsewhere.
+  }));
+}
+
 export async function declineRequest(actor: string, requester: string) {
   await db.send(new UpdateCommand({ TableName: table(), Key: { PK: user(actor), SK: 'REQUEST#' + requester },
     UpdateExpression: 'SET #status = :declined', ConditionExpression: '#status = :pending',
@@ -268,9 +304,9 @@ export async function messages(id: string, after?: string) {
     ExpressionAttributeValues: { ':match': matchKey(id), ':prefix': 'MSG#' }, ConsistentRead: true, Limit: 100,
     ...(after && { ExclusiveStartKey: { PK: matchKey(id), SK: 'MSG#' + after } }),
   }));
-  return (page.Items ?? []).map(({ id, senderId, body, createdAt, type, proposalPayload, meetupPayload, event }) => type === 'SWAP_PROPOSAL'
+  return (page.Items ?? []).map(({ id, senderId, body, createdAt, type, proposalPayload, meetupPayload, event, actorId }) => type === 'SWAP_PROPOSAL'
     ? { id, senderId, createdAt, type, proposalPayload }
-    : type === 'MEETUP' ? { id, senderId, createdAt, type, meetupPayload, event } : { id, senderId, body, createdAt }) as ThreadMessage[];
+    : type === 'MEETUP' ? { id, senderId, createdAt, type, meetupPayload, event, actorId } : { id, senderId, body, createdAt }) as ThreadMessage[];
 }
 export async function addMessage(id: string, message: ChatMessage, receiverId: string) {
   await db.send(new TransactWriteCommand({ TransactItems: [
@@ -394,30 +430,42 @@ function meetupUpdate(match: Match, next: MeetupDraft, lockId?: string, peerConf
   };
 }
 
-export async function editMeetup(match: Match, draft: MeetupDraft, changes: Partial<Spot & Pick<MeetupDraft, 'meetupTime' | 'demoMode'>>) {
+export async function editMeetup(match: Match, draft: MeetupDraft, changes: Partial<Spot & Pick<MeetupDraft, 'meetupTime' | 'demoMode'>>, actor: string) {
   const updated = { ...draft, ...changes };
   if (Object.entries(changes).every(([key, value]) => draft[key as keyof MeetupDraft] === value)) return draft;
   updated.revision++;
-  updated.userAConfirmed = false;
-  updated.userBConfirmed = false;
-  await saveMeetupEvent(match, updated, 'UPDATED');
+  // Sending a proposal accepts it on the sender's side, so the partner's acceptance completes it.
+  const ready = Boolean(updated.meetupTime && Date.parse(updated.meetupTime) > Date.now());
+  updated.userAConfirmed = ready && actor === match.userA;
+  updated.userBConfirmed = ready && actor === match.userB;
+  await db.send(new TransactWriteCommand({ TransactItems: [
+    { Update: meetupUpdate(match, updated) },
+    ...meetupEventWrites(match, updated, 'UPDATED', actor, ready ? { kind: 'MEETUP_PROPOSED', draft: updated } : undefined),
+  ] }));
   return updated;
 }
 
-async function saveMeetupEvent(match: Match, draft: MeetupDraft, event: 'UPDATED' | 'REJECTED') {
+/** The chat's system message plus, when there is something to act on, a notification for the other participant. */
+function meetupEventWrites(match: Match, draft: MeetupDraft, event: MeetupEvent, actor: string, notice?: { kind: NotificationKind; draft: MeetupDraft }) {
   const createdAt = new Date().toISOString();
   const id = createdAt + '#' + randomUUID();
-  await db.send(new TransactWriteCommand({ TransactItems: [
-    { Update: meetupUpdate(match, draft) },
+  return [
     { Put: { TableName: table(), Item: { PK: matchKey(match.matchId), SK: 'MSG#' + id,
-      id, createdAt, senderId: 'SYSTEM', type: 'MEETUP', event, meetupPayload: draft } } },
-  ] }));
+      id, createdAt, senderId: 'SYSTEM', type: 'MEETUP', event, actorId: actor, meetupPayload: draft } } },
+    ...(notice ? [notificationPut(actor === match.userA ? match.userB : match.userA, { kind: notice.kind, matchId: match.matchId,
+      spotName: notice.draft.spotName, meetupTime: notice.draft.meetupTime ?? undefined })] : []),
+  ];
 }
 
-export async function rejectMeetup(match: Match, draft: MeetupDraft, campus: Spot) {
+export async function rejectMeetup(match: Match, draft: MeetupDraft, campus: Spot, actor: string) {
   const next: MeetupDraft = { ...campus, meetupTime: null, revision: draft.revision + 1,
     userAConfirmed: false, userBConfirmed: false, demoMode: false };
-  await saveMeetupEvent(match, next, 'REJECTED');
+  const cancelled = actor === match.userA ? draft.userAConfirmed : draft.userBConfirmed;
+  await db.send(new TransactWriteCommand({ TransactItems: [
+    { Update: meetupUpdate(match, next) },
+    ...meetupEventWrites(match, next, cancelled ? 'CANCELLED' : 'REJECTED', actor,
+      draft.meetupTime ? { kind: cancelled ? 'MEETUP_CANCELLED' : 'MEETUP_REJECTED', draft } : undefined),
+  ] }));
   return next;
 }
 
@@ -445,6 +493,7 @@ export async function confirmMeetup(match: Match, draft: MeetupDraft, actor: str
     { Put: { TableName: table(), Item: { PK: 'LOCK#' + lockId, SK: 'META', ...lock }, ConditionExpression: 'attribute_not_exists(PK)' } },
     ...meetupHistoryWrites(lock),
     { Update: meetupUpdate(match, next, lockId, peer) },
+    ...meetupEventWrites(match, next, 'CONFIRMED', actor, { kind: 'MEETUP_CONFIRMED', draft }),
     ...[userA, userB].map(id => ({ Update: { TableName: table(), Key: { PK: user(id), SK: matchKey(matchId) },
       UpdateExpression: 'SET #status = :locked', ExpressionAttributeNames: { '#status': 'status' },
       ExpressionAttributeValues: { ':locked': 'LOCKED' },

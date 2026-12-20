@@ -79,7 +79,7 @@ export function SharedMeetup({ actor, match, state, apply, onLater }: {
   return <section id="shared-meetup" tabIndex={-1} className="form-stack frost-proposal meetup-planner" aria-label="Shared meetup">
     <h2>{locked ? 'Confirmed meetup' : editing ? 'Suggest a meetup' : 'Meetup proposal'}</h2>
     {!locked && editing && <>
-      <p>Choose a public venue and a time. A new proposal resets both confirmations.</p>
+      <p>Choose a public venue and a time. Sending it counts as your acceptance, so the meetup is set once your partner accepts.</p>
       <form className="composer" onSubmit={submitSearch}>
         <label>Search near BIT Patna
           <input value={query} maxLength={200} onChange={event => setQuery(event.target.value)} placeholder="Place, address, or category" />

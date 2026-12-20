@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda';
 import { z, ZodError } from 'zod';
 import { icebreaker, generateVibe, chatStarters } from './ai';
-import { vibeEditInput, blockInput, budgetSchema, meetupReviewInput, meetupConfirmInput, meetupEditInput, messageInput, presenceInput, profileDetailsInput, profileInput, reportInput, spotSchema, swipeInput, unmatchInput, userId, verifyQrInput } from './validation';
+import { vibeEditInput, blockInput, budgetSchema, meetupReviewInput, meetupConfirmInput, meetupEditInput, messageInput, notificationInput, presenceInput, profileDetailsInput, profileInput, reportInput, spotSchema, swipeInput, unmatchInput, userId, verifyQrInput } from './validation';
 import { compatibleBudgets, spamLimits, type SpamStatus } from './contracts';
 import { campusIdentity } from './signup';
 import * as store from './store';
@@ -153,6 +153,13 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
       }
       case 'GET /wishlist/requests':
         return json(200, await store.wishlistRequests(profile));
+      case 'GET /notifications':
+        return json(200, await store.notifications(id));
+      case 'POST /notifications': {
+        const { action, ids } = notificationInput.parse(body);
+        await store.updateNotifications(id, action, ids);
+        return json(200, { updated: true });
+      }
       case 'GET /meetups/history':
         return json(200, await store.pastMeetups(id));
       case 'POST /swipes':
@@ -174,8 +181,13 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         if (id === targetId || !target || !complete(target) || target.campus !== profile.campus || !compatibleBudgets(target.budgetTier, profile.budgetTier)
             || !await faceVerified(target.userId, target.email) || await store.blocked(id, targetId)) return failure(403, 'CARD_UNAVAILABLE', 'This card is no longer available.');
         if (requestAction && !await store.reciprocal(id, targetId)) return failure(409, 'REQUEST_UNAVAILABLE', 'This request is no longer available.');
+        const alreadyRequested = direction === 'RIGHT' && await store.reciprocal(targetId, id);
         if (!await store.saveSwipe(id, targetId, direction, true, requestAction)) return failure(409, 'ALREADY_SWIPED', 'This request changed. Reload your requests.');
-        if (direction === 'LEFT' || !await store.reciprocal(id, targetId)) return json(200, { matched: false });
+        if (direction === 'LEFT') return json(200, { matched: false });
+        if (!await store.reciprocal(id, targetId)) {
+          if (!alreadyRequested) await store.notifyUser(targetId, { kind: 'REQUEST_RECEIVED' });
+          return json(200, { matched: false });
+        }
         const [userA, userB] = [id, targetId].sort();
         const matchId = userA + '_' + userB;
         const existing = await store.getMatch(matchId);
@@ -185,7 +197,10 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
             matchId, userA, userB, status: 'CHATTING', createdAt: new Date().toISOString(),
             icebreaker: 'What small gift would make a cold day on campus a little warmer?',
           }, [profile, target]);
-          if (created) await store.setIcebreaker(matchId, await icebreaker([profile, target]));
+          if (created) {
+            await store.notifyUser(targetId, { kind: 'REQUEST_ACCEPTED', matchId });
+            await store.setIcebreaker(matchId, await icebreaker([profile, target]));
+          }
         }
         return json(200, { matched: true, matchId });
       }
@@ -260,7 +275,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
           if (demoMode && process.env.DEMO_MODE_ENABLED !== 'true') return failure(400, 'DEMO_DISABLED', 'Demo mode is disabled.');
           if (meetupTime && Date.parse(meetupTime) <= Date.now()) return failure(400, 'INVALID_MEETUP', 'Choose a future meetup time.');
           try {
-            const updated = await store.editMeetup(match, draft, { ...spot, ...(meetupTime && { meetupTime }), ...(demoMode !== undefined && { demoMode }) });
+            const updated = await store.editMeetup(match, draft, { ...spot, ...(meetupTime && { meetupTime }), ...(demoMode !== undefined && { demoMode }) }, id);
             return json(200, { draft: updated });
           } catch (error) {
             if (store.isConditional(error) || (error instanceof Error && error.name === 'TransactionCanceledException')) return conflict();
@@ -272,7 +287,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
           const { revision } = meetupConfirmInput.parse(body);
           const draft = await store.meetupDraft(match, campus);
           if (match.status !== 'CHATTING' || match.activeLockId || draft.revision !== revision) return conflict();
-          try { return json(200, { draft: await store.rejectMeetup(match, draft, campus) }); }
+          try { return json(200, { draft: await store.rejectMeetup(match, draft, campus, id) }); }
           catch (error) {
             if (store.isConditional(error) || (error instanceof Error && error.name === 'TransactionCanceledException')) return conflict();
             throw error;

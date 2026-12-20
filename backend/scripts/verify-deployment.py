@@ -25,6 +25,7 @@ def verify(api_url, origin):
               ("/reviews/pending", "GET", True), ("/matches/deployment-probe/starters", "GET", True),
               ("/matches/deployment-probe/warnings", "GET", True),
               ("/wishlist/requests", "GET", True), ("/meetups/history", "GET", True),
+              ("/notifications", "GET", True), ("/notifications", "POST", True),
               ("/wishlist/requests/11111111-1111-4111-8111-111111111111", "POST", True)]
     for path, method, protected in routes:
         status, headers, _ = request(api_url + path, "OPTIONS", {

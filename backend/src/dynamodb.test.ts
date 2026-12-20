@@ -110,7 +110,8 @@ test('local DynamoDB exercises the four atomic outcomes, presence privacy, and b
           call(userB, editRoute, matchId, { revision: 0, spot: finalSpot, demoMode: true }),
         ]);
         assert.deepEqual(edits.map(result => result.status).sort(), [200, 409]);
-        assert.equal(edits.find(result => result.status === 200)?.body.draft.userAConfirmed, false);
+        const edited = edits.findIndex(result => result.status === 200);
+        assert.deepEqual([edits[edited].body.draft.userAConfirmed, edits[edited].body.draft.userBConfirmed], [edited === 0, edited === 1]);
         assert.equal((await call(userB, confirmRoute, matchId, { revision: 0 })).status, 409);
 
         const notifications = await store.messages(matchId);

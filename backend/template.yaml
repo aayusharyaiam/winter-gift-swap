@@ -352,6 +352,18 @@ Resources:
             ApiId: !Ref Api
             Path: /wishlist/requests/{id}
             Method: POST
+        GetNotifications:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /notifications
+            Method: GET
+        UpdateNotifications:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /notifications
+            Method: POST
         MeetupHistory:
           Type: HttpApi
           Properties:

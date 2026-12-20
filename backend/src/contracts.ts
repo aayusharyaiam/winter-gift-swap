@@ -52,7 +52,8 @@ export type MeetupDraft = Spot & {
 export type MeetupState = { draft: MeetupDraft; lockId?: string };
 export type Proposal = Spot & { proposalId: string; meetupTime: string; status: 'PROPOSED' | 'ACCEPTED' | 'SUPERSEDED' };
 export type ProposalMessage = Omit<ChatMessage, 'body'> & { type: 'SWAP_PROPOSAL'; proposalPayload: Proposal };
-export type MeetupMessage = Omit<ChatMessage, 'body'> & { type: 'MEETUP'; event: 'UPDATED' | 'REJECTED'; meetupPayload: MeetupDraft };
+export type MeetupEvent = 'UPDATED' | 'REJECTED' | 'CANCELLED' | 'CONFIRMED';
+export type MeetupMessage = Omit<ChatMessage, 'body'> & { type: 'MEETUP'; event: MeetupEvent; actorId?: string; meetupPayload: MeetupDraft };
 export type ThreadMessage = ChatMessage | ProposalMessage | MeetupMessage;
 export type Outcome = 'VERIFIED_SWAP' | 'ONE_SIDED_GHOST' | 'MUTUAL_FLAKE' | 'BOTH_PRESENT_NO_QR';
 export type QrPayload = { lockId: string; presenterId: string; token: string };
@@ -79,6 +80,10 @@ export type PastMeetup = { matchId: string; lock: LockView; canMeetAgain: boolea
 export type MeetupReview = { punctuality: number; communication: number; respect: number; energy: number; rating: number };
 export type ReviewSummary = { count: number; averageRating: number; vibeTags: string[] };
 export type ReviewState = { review: MeetupReview | null; summary: ReviewSummary };
+
+export type NotificationKind = 'REQUEST_RECEIVED' | 'REQUEST_ACCEPTED' | 'MEETUP_PROPOSED' | 'MEETUP_CONFIRMED' | 'MEETUP_REJECTED' | 'MEETUP_CANCELLED';
+export type AppNotification = { id: string; kind: NotificationKind; createdAt: string; read: boolean; matchId?: string; spotName?: string; meetupTime?: string };
+export const notificationLimit = 100;
 
 export type PendingMeetupReview = { lockId: string; spotName: string; meetupTime: string };
 export type ChatStarterState = { suggestions: string[]; source: 'ai' | 'fallback' };

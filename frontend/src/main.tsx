@@ -34,7 +34,7 @@ import { PrivateSelfie } from './selfie';
 import { ProfileCompletionGate, ProfilePage } from './profile';
 import { WishlistActivity } from './wishlist-activity';
 import { AchievementsPage } from './achievements';
-import { RequestNotifications } from './request-notifications';
+import { NotificationCentre } from './notifications';
 import { budgetLabels, WishlistBudget } from './budget';
 import { LegalPage, legalPages } from './legal';
 import './style.css';
@@ -494,6 +494,7 @@ function App() {
             <BrandWordmark />
           </Link>
           <div className="topbar-actions">
+            {actor && configured && profile && faceStatus?.verified && <NotificationCentre key={actor} actor={actor} />}
             {actor ? (
               <button className="button secondary compact-btn" onClick={handleSignOut}>
                 Sign out
@@ -653,7 +654,7 @@ function App() {
                 <Route path="/lock/:lockId" element={profile ? <LockedMeetup actor={actor} /> : <Navigate replace to="/onboarding" />} />
                 <Route path="*" element={<Navigate replace to={profile ? '/deck' : '/onboarding'} />} />
               </Routes>
-              {configured && profile && <><PresenceHeartbeat key={'presence-' + actor} /><PendingMeetupFeedback key={actor} /><RequestNotifications key={'requests-' + actor} actor={actor} /></>}
+              {configured && profile && <><PresenceHeartbeat key={'presence-' + actor} /><PendingMeetupFeedback key={actor} /></>}
             </ProfileCompletionGate>
           )
         )}

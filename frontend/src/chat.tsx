@@ -14,7 +14,7 @@ import {
   Send,
   Sparkles,
 } from 'lucide-react';
-import { spamLimits, type ChatMessage, type MeetupState, type SpamStatus, type Spot, type ThreadMessage } from '../../backend/src/contracts';
+import { spamLimits, type ChatMessage, type MeetupMessage, type MeetupState, type SpamStatus, type Spot, type ThreadMessage } from '../../backend/src/contracts';
 import venueConfig from '../../backend/src/spots.json';
 import { api, ApiError, configured } from './api';
 import {
@@ -397,6 +397,36 @@ async function loadSpam(matchId: string, signal?: AbortSignal) {
   catch { return undefined; } // Warnings are informational and must not interrupt the chat.
 }
 
+const meetupNoticeText = {
+  UPDATED: ['You proposed a meetup.', 'Your partner proposed a meetup.', 'A meetup was proposed.'],
+  CONFIRMED: ['You accepted. The meetup is set!', 'Your partner accepted. The meetup is set!', 'The meetup is set!'],
+  REJECTED: ['You rejected the meetup.', 'Your partner rejected the meetup.', 'The meetup was rejected.'],
+  CANCELLED: ['You cancelled your proposal.', 'Your partner cancelled their proposal.', 'The proposal was cancelled.'],
+} as const;
+
+function MeetupNotice({ message, actor, match, meetup, busy, path, onAction }: {
+  message: MeetupMessage; actor: string; match?: MatchCard; meetup?: MeetupState; busy: boolean; path: string;
+  onAction: (action: 'confirm' | 'reject', revision: number) => Promise<void>;
+}) {
+  const { event, actorId, meetupPayload: { spotName, meetupTime, revision } } = message;
+  const draft = meetup?.draft;
+  const open = event === 'UPDATED' && match?.status === 'CHATTING' && !match.activeLockId && !meetup?.lockId && draft?.revision === revision && Boolean(draft.meetupTime);
+  const accepted = actor === match?.userA ? draft?.userAConfirmed : draft?.userBConfirmed;
+  const expired = Boolean(meetupTime && Date.parse(meetupTime) <= Date.now());
+  return <>
+    <p>{meetupNoticeText[event][!actorId ? 2 : actorId === actor ? 0 : 1]}</p>
+    {(event === 'UPDATED' || event === 'CONFIRMED') && <p><strong>{spotName}</strong> · {meetupTime ? displayMeetupTime(meetupTime) : 'Time not selected'}</p>}
+    {open && (expired ? <p className="muted">This time has passed. Open the meetup to suggest a new one.</p>
+      : accepted && <p className="muted">Waiting for your partner to accept.</p>)}
+    {event === 'UPDATED' && draft && draft.revision > revision && <p className="muted">This proposal is no longer current.</p>}
+    <div className="actions">
+      {open && !accepted && !expired && <button type="button" className="button primary compact-btn" disabled={busy} onClick={() => void onAction('confirm', revision)}>Accept</button>}
+      {open && <button type="button" className="button secondary compact-btn" disabled={busy} onClick={() => void onAction('reject', revision)}>{accepted ? 'Cancel proposal' : 'Reject'}</button>}
+      <Link className="button secondary compact-btn" to={path}>View</Link>
+    </div>
+  </>;
+}
+
 function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   const [match, setMatch] = useState<MatchCard>();
   const [meetup, setMeetup] = useState<MeetupState>();
@@ -631,15 +661,8 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
                 <strong>{'meetupPayload' in message ? 'System' : own ? 'You' : 'Swap partner'}</strong>
                 <span className="bubble-time">{formatMessageTime(message.createdAt)}</span>
               </div>
-              {'meetupPayload' in message ? <>
-                <p>{message.event === 'REJECTED' ? 'Meetup cancelled and reset.' : 'Meetup created or updated.'}</p>
-                {message.event === 'UPDATED' && <>
-                  <p>{message.meetupPayload.spotName} · {message.meetupPayload.meetupTime ? displayMeetupTime(message.meetupPayload.meetupTime) : 'Time not selected'}</p>
-                  <button className="button secondary" disabled={actionBusy || !meetup || Boolean(meetup.lockId || match?.activeLockId) || match?.status !== 'CHATTING' || meetup.draft.revision !== message.meetupPayload.revision || !meetup.draft.meetupTime || Date.parse(meetup.draft.meetupTime) <= Date.now() || (actor === match?.userA ? meetup.draft.userAConfirmed : meetup.draft.userBConfirmed)} onClick={() => void meetupAction('confirm', message.meetupPayload.revision)}>Confirm</button>
-                  <button className="button secondary" disabled={actionBusy || !meetup || Boolean(meetup.lockId || match?.activeLockId) || match?.status !== 'CHATTING' || meetup.draft.revision !== message.meetupPayload.revision} onClick={() => void meetupAction('reject', message.meetupPayload.revision)}>Reject</button>
-                </>}
-                <Link to={meetupPath}>Details</Link>
-              </> : 'proposalPayload' in message ? (
+              {'meetupPayload' in message ? <MeetupNotice message={message} actor={actor} match={match} meetup={meetup}
+                busy={actionBusy} path={meetupPath} onAction={meetupAction} /> : 'proposalPayload' in message ? (
                 <p><Link to={meetupPath}>Meetup proposal</Link> · {message.proposalPayload.spotName}</p>
               ) : (
                 <p>{message.body}</p>
