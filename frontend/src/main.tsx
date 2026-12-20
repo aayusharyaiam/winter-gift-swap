@@ -8,7 +8,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { fetchAuthSession, signOut } from 'aws-amplify/auth';
 import { ArrowLeft, ArrowRight, BookOpen, Compass, Gift, MapPin, MessageCircle, Trophy, UserRound } from 'lucide-react';
-import { categories, tiers, type Card, type Profile, type Wishlist } from '../../backend/src/contracts';
+import { allowedDiscoverBudget, compatibleBudgets, categories, tiers, type BudgetTier, type DiscoverBudget, type Card, type Profile, type Wishlist } from '../../backend/src/contracts';
 import { api, ApiError, configured } from './api';
 import { AuthForm } from './auth';
 import { Chat, ChatMeetup, MatchCelebrationModal, Matches } from './chat';
@@ -155,9 +155,9 @@ function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (pro
         </>
       ) : !profile && step === 2 ? <VibeFields value={vibe} onChange={setVibe} /> : (
         <>
-          <p className="muted">Campus members see your gifts and vibe tags in the deck. Personal details and campus location stay private.</p>
+          <p className="muted">Campus members see your name, gifts and vibe tags on wishlist cards. Age, interests and campus location stay private.</p>
           {!profile && <>
-          <label>Name<input required autoComplete="name" maxLength={60} value={displayName} onChange={event => setDisplayName(event.target.value)} /></label>
+          <label>Display name (shown on wishlists)<input required autoComplete="name" maxLength={60} value={displayName} onChange={event => setDisplayName(event.target.value)} /></label>
           <label>
             Age
             <input required type="number" min={18} max={100} value={age} onChange={event => setAge(event.target.value)} />
@@ -271,7 +271,9 @@ function Landing() {
   );
 }
 
-function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChange?: () => void }) {
+function Deck({ budgetTier, onMatchCountChange }: { budgetTier: BudgetTier; onMatchCountChange?: () => void }) {
+  const budget = budgetLabels[budgetTier];
+  const [filter, setFilter] = useState<DiscoverBudget>(budgetTier);
   const [cards, setCards] = useState<Card[] | undefined>(() => (configured ? undefined : resetLocalDeck()));
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -281,18 +283,21 @@ function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChan
   const feed = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!allowedDiscoverBudget(budgetTier, filter)) { setFilter(budgetTier); return; }
+    setError(''); setNotice('');
     if (!configured) {
-      setCards(getLocalDeck());
+      setCards(resetLocalDeck(filter));
       return;
     }
+    setCards(undefined);
     const request = new AbortController();
-    void api<Card[]>('/deck', 'GET', undefined, request.signal)
+    void api<Card[]>('/deck?budgetTier=' + encodeURIComponent(filter), 'GET', undefined, request.signal)
       .then(setCards)
       .catch(cause => {
         if (!request.signal.aborted) setError(readError(cause));
       });
     return () => request.abort();
-  }, [attempt]);
+  }, [attempt, filter, budgetTier]);
 
   useEffect(() => {
     if (!focusAfterChoice.current) return;
@@ -306,7 +311,7 @@ function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChan
   async function choose(card: Card, direction: Direction, keyboard: boolean) {
     if (!configured) {
       const res = swipeLocal(card.userId, direction);
-      setCards(getLocalDeck());
+      setCards(getLocalDeck(filter));
       if (res.matched && res.match) {
         onMatchCountChange?.();
         setCelebration({
@@ -346,13 +351,24 @@ function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChan
         </div>
         <span className="budget-chip">{budget}</span>
       </header>
+      <div className="discover-filters">
+        <label>Price range per gift
+          <select value={filter} onChange={event => setFilter(event.target.value as DiscoverBudget)}>
+            <option value="ALL">All ranges within my budget</option>
+            {tiers.filter(tier => allowedDiscoverBudget(budgetTier, tier)).map(tier => <option key={tier} value={tier}>{budgetLabels[tier]}</option>)}
+          </select>
+        </label>
+        <p className="muted">Limited by your wishlist budget: {budget}. Browsing a range does not change your saved budget.</p>
+      </div>
       <div className="deck-interactions feed" ref={feed} tabIndex={-1}>
         {cards && cards.length > 0 && <div className="wishlist-deck">
           <p className="deck-remaining">{cards.length} {cards.length === 1 ? 'wishlist' : 'wishlists'} in your deck</p>
           {cards.slice(1, 3).reverse().map((card, index, behind) => <div key={card.userId}
             className={'deck-underlay deck-underlay-' + (behind.length - index)} aria-hidden="true" />)}
           <div className="deck-front" key={cards[0].userId} data-wishlist={cards[0].userId}>
-            <SwipeCard card={cards[0]} budget={budget} onChoose={(direction, keyboard) => choose(cards[0], direction, keyboard)} />
+            <SwipeCard card={cards[0]} budget={budgetLabels[cards[0].budgetTier ?? budgetTier]}
+              requestAllowed={Boolean(cards[0].isDemo || compatibleBudgets(cards[0].budgetTier ?? budgetTier, budgetTier))}
+              onChoose={(direction, keyboard) => choose(cards[0], direction, keyboard)} />
           </div>
         </div>}
         {cards?.length === 0 && (
@@ -365,7 +381,7 @@ function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChan
                 <MessageCircle size={17} /> Open Matches & DMs
               </Link>
               <button className="button secondary" onClick={() => {
-                setCards(configured ? undefined : resetLocalDeck());
+                setCards(configured ? undefined : resetLocalDeck(filter));
                 setNotice('');
                 setError('');
                 setAttempt(value => value + 1);
@@ -628,7 +644,7 @@ function App() {
                   element={
                     profile ? (
                       !profile.vibeComplete ? <VibeEditor onSave={setProfile} /> : <Deck
-                        budget={budgetLabels[profile.budgetTier]}
+                        budgetTier={profile.budgetTier}
                         onMatchCountChange={() => setMatchCount(c => c + 1)}
                       />
                     ) : (

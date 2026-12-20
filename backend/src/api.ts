@@ -6,7 +6,7 @@ import type { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda';
 import { z, ZodError } from 'zod';
 import { icebreaker, generateVibe, chatStarters } from './ai';
 import { vibeEditInput, blockInput, budgetSchema, meetupReviewInput, meetupConfirmInput, meetupEditInput, messageInput, notificationInput, presenceInput, profileDetailsInput, profileInput, reportInput, spotSchema, swipeInput, unmatchInput, userId, verifyQrInput } from './validation';
-import { compatibleBudgets, spamLimits, type SpamStatus } from './contracts';
+import { allowedDiscoverBudget, compatibleBudgets, spamLimits, tiers, type SpamStatus } from './contracts';
 import { campusIdentity } from './signup';
 import * as store from './store';
 import { checkInOpen, distanceMeters, makeQr, verifyQr } from './trust';
@@ -149,7 +149,10 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
       case 'GET /deck': {
         const limit = Number(event.queryStringParameters?.limit ?? 10);
         if (!Number.isInteger(limit) || limit < 1 || limit > 10) return failure(400, 'INVALID_LIMIT', 'Choose a limit from 1 to 10.');
-        return json(200, await store.deck(profile, limit));
+        const budget = event.queryStringParameters?.budgetTier;
+        const filter = budget === undefined ? undefined : z.enum([...tiers, 'ALL']).parse(budget);
+        if (filter && !allowedDiscoverBudget(profile.budgetTier, filter)) return failure(400, 'BUDGET_FILTER_TOO_HIGH', 'Choose a price range within your saved wishlist budget.');
+        return json(200, await store.deck(profile, limit, filter));
       }
       case 'GET /wishlist/requests':
         return json(200, await store.wishlistRequests(profile));

@@ -96,7 +96,7 @@ function PersonalDetails() {
   const hasDetails = Boolean(details?.displayName.trim());
   return <section className="comic-card form-stack profile-panel">
     <h2>Personal details</h2>
-    <p className="muted">These details are visible only to you.</p>
+    <p className="muted">Your name is shown on wishlist cards. Age, interests and campus location are visible only to you.</p>
     {hasDetails && details && <dl className="personal-details-summary">
       <div><dt>Name</dt><dd>{details.displayName}</dd></div>
       <div><dt>Age</dt><dd>{details.age}</dd></div>
@@ -169,7 +169,7 @@ function DetailsDialog({ details, completion = false, onDismiss, onSaved }: {
   }}>
     <form className="form-stack" onSubmit={save}>
       <h2 id={title}>{completion ? 'Complete your profile' : details?.displayName ? 'Edit personal details' : 'Add personal details'}</h2>
-      <label>Name<input required autoComplete="name" maxLength={60} disabled={busy} value={displayName} onChange={event => setDisplayName(event.target.value)} /></label>
+      <label>Display name (shown on wishlists)<input required autoComplete="name" maxLength={60} disabled={busy} value={displayName} onChange={event => setDisplayName(event.target.value)} /></label>
       <label>Age<input required type="number" min={18} max={100} disabled={busy} value={age} onChange={event => setAge(event.target.value)} /></label>
       <label>Interests <textarea maxLength={200} disabled={busy} value={interests} onChange={event => setInterests(event.target.value)} placeholder="Books, board games, campus cafés…" /></label>
       <CampusLocationFields required value={location} suggestion={details?.suggestedCollege ?? (!configured ? suggestedCollege(getLocalSession()?.email.split('@')[1] ?? '') : undefined)} disabled={busy} onChange={setLocation} />

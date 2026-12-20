@@ -1,14 +1,14 @@
 import { demoProfiles } from './demo-profiles';
 import { suggestedCollege } from './locations';
 import { faceVerified } from './face-verification';
-import type { VibeInput, VibeFeatures, WishlistRequests, WishlistRequest, PastMeetup } from './contracts';
+import type { DiscoverBudget, VibeInput, VibeFeatures, WishlistRequests, WishlistRequest, PastMeetup } from './contracts';
 import { complete, compare, explanations } from './vibe';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type QueryCommandInput } from '@aws-sdk/lib-dynamodb';
 import { summarizeReviews, type StoredReview } from './review-summary';
 import type { MeetupReview, PendingMeetupReview, ChatStarterState } from './contracts';
-import { budgetGroup, compatibleBudgets, notificationLimit, spamLimits } from './contracts';
+import { allowedDiscoverBudget, budgetCeiling, budgetGroup, matchesDiscoverBudget, notificationLimit, spamLimits, tiers } from './contracts';
 import type { AppNotification, MeetupEvent, NotificationKind, ProfileDetails, BudgetTier, Card, ChatMessage, LockView, Match, MeetupDraft, Spot, Outcome, Profile, ProposalMessage, ThreadMessage } from './contracts';
 
 import { evaluate, evaluationTime, reputationEffect, trustSettings } from './trust';
@@ -27,9 +27,10 @@ export function publicProfile(profile: StoredProfile): Profile {
   const { userId, wishlist, vibeTags, budgetTier, surpriseIdeas, repScore, verifiedSwaps, aiFallback } = profile;
   return { userId, wishlist, vibeTags, budgetTier, surpriseIdeas, repScore, verifiedSwaps, aiFallback, vibeComplete: Boolean(complete(profile)) };
 }
-export function card(profile: Pick<StoredProfile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore' | 'verifiedSwaps'>): Card {
+export function card(profile: Pick<StoredProfile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore' | 'verifiedSwaps'> & Partial<Pick<StoredProfile, 'displayName' | 'budgetTier'>>): Card {
   const { userId, wishlist, vibeTags, repScore, verifiedSwaps } = profile;
-  return { userId, wishlist, vibeTags, repScore, sharedInterests: [], verifiedSwapper: verifiedSwaps > 0 };
+  return { userId, wishlist, vibeTags, repScore, sharedInterests: [], verifiedSwapper: verifiedSwaps > 0,
+    ...(profile.displayName?.trim() && { displayName: profile.displayName.trim() }), ...(profile.budgetTier && { budgetTier: profile.budgetTier }) };
 }
 
 async function get(PK: string, SK: string) {
@@ -94,10 +95,12 @@ export async function setBudget(profile: StoredProfile, tier: BudgetTier) {
   }));
 }
 
-export async function deck(profile: StoredProfile, limit: number) {
+export async function deck(profile: StoredProfile, limit: number, filter: DiscoverBudget = profile.budgetTier) {
+  if (!allowedDiscoverBudget(profile.budgetTier, filter)) throw new RangeError('Discovery filters cannot exceed your wishlist budget.');
+  const groups = [...new Set((filter === 'ALL' ? tiers.filter(tier => allowedDiscoverBudget(profile.budgetTier, tier)) : [filter]).map(budgetGroup))];
   const [candidates, items] = await Promise.all([
-    query({ IndexName: 'GSI1', KeyConditionExpression: 'GSI1PK = :partition',
-      ExpressionAttributeValues: { ':partition': tierKey(profile.campus, profile.budgetTier) }, ScanIndexForward: false }),
+    Promise.all(groups.map(tier => query({ IndexName: 'GSI1', KeyConditionExpression: 'GSI1PK = :partition',
+      ExpressionAttributeValues: { ':partition': tierKey(profile.campus, tier) }, ScanIndexForward: false }))).then(pages => pages.flat()),
     query({ KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': user(profile.userId) }, ConsistentRead: true }),
   ]);
   const excluded = new Set<unknown>([profile.userId]);
@@ -105,7 +108,8 @@ export async function deck(profile: StoredProfile, limit: number) {
     if (typeof item.SK === 'string' && /^(BLOCK|BLOCKEDBY|REPORTED|REPORTEDBY)#/.test(item.SK)) excluded.add(item.SK.split('#')[1]);
   }
   const eligible = (candidates as StoredProfile[])
-    .filter(candidate => complete(candidate) && !excluded.has(candidate.userId) && compatibleBudgets(profile.budgetTier, candidate.budgetTier));
+    .filter(candidate => complete(candidate) && !excluded.has(candidate.userId) && matchesDiscoverBudget(candidate.budgetTier, filter)
+      && budgetCeiling[candidate.budgetTier] <= budgetCeiling[profile.budgetTier]);
   const checks = await Promise.all(eligible.map(async candidate => {
     const [verified, suppressed, match] = await Promise.all([faceVerified(candidate.userId, candidate.email),
       discoverySuppressed(profile.userId, candidate.userId), getMatch([profile.userId, candidate.userId].sort().join('_'))]);
@@ -113,7 +117,7 @@ export async function deck(profile: StoredProfile, limit: number) {
   }));
   const people = eligible.filter((_, index) => checks[index]);
   const demoCount = Math.min(3, people.length ? Math.max(0, limit - 1) : limit);
-  const catalog = demoProfiles(profile);
+  const catalog = demoProfiles({ ...profile, budgetTier: filter === 'ALL' ? profile.budgetTier : filter });
   const start = Math.floor(Math.random() * catalog.length);
   const demos = [...catalog.slice(start), ...catalog.slice(0, start)].slice(0, demoCount).sort((a, b) => compare(a, b, profile));
   const real = people.sort((a, b) => compare(a, b, profile)).slice(0, limit - demoCount)

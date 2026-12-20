@@ -13,6 +13,9 @@ test('preview reloads keep three sample cards available and an unmatch restores 
   signInLocal('student@campus.edu', true);
   saveLocalProfile([{ name: 'Book', category: 'BOOKS' }], '300_700', 22, { version: 1, answers: [1, 2, 3, 4, 5], hobbies: ['Reading'] });
   assert.equal(resetLocalDeck().length, 3);
+  assert.ok(resetLocalDeck('UNDER_300').every(card => card.budgetTier === 'UNDER_300'));
+  assert.equal(getLocalDeck('700_1000').length, 0);
+  resetLocalDeck();
   const matched = swipeLocal('sample-1', 'RIGHT').match!;
   assert.ok(matched);
   assert.equal(resetLocalDeck().some(card => card.userId === 'sample-1'), false);

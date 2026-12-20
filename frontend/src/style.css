@@ -389,6 +389,9 @@ input:focus, select:focus, textarea:focus {
 .swipe-card:active { cursor: grabbing; }
 .card-meta, .reputation { display: flex; align-items: center; color: var(--muted); gap: .5rem; font-size: .82rem; font-weight: 600; }
 .wishlist-header { display: flex; align-items: center; gap: .75rem; }
+.wishlist-header > div { min-width: 0; }
+.wishlist-header h2 { overflow-wrap: anywhere; }
+.wishlist-header .card-meta { flex-wrap: wrap; }
 .wishlist-header h2 { font-size: 1.15rem; margin-bottom: .15rem; }
 .exchange-avatar {
   flex: none;
@@ -819,6 +822,10 @@ input:focus, select:focus, textarea:focus {
 .signup-face-check video { width: 100%; border-radius: 12px; transform: scaleX(-1); }
 
 .feed { display: block; }
+.discover-filters { display: grid; gap: .5rem; margin-block: .75rem 1.25rem; }
+.discover-filters label { width: min(100%, 360px); font-size: .9rem; }
+.discover-filters select { width: 100%; }
+.discover-filters p { font-size: .85rem; margin: 0; }
 .wishlist-deck { position: relative; isolation: isolate; padding: 20px 14px 10px; }
 .deck-underlay { position: absolute; inset: 24px 14px 58px; border: var(--border-black); border-radius: 22px; padding: .8rem 1rem; color: var(--muted); pointer-events: none; }
 .deck-underlay-1 { background: var(--purple-light); transform: translateY(-9px) rotate(-2deg); z-index: -1; }

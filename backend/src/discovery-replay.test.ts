@@ -5,6 +5,7 @@ import { handler } from './api';
 import { MemoryTable } from './memory-dynamodb';
 import { deterministicFeatures } from './vibe';
 import { demoProfileIds } from './demo-profiles';
+import { budgetGroup, budgetCeiling, type BudgetTier } from './contracts';
 
 const a = '11111111-1111-4111-8111-111111111111';
 const b = '22222222-2222-4222-8222-222222222222';
@@ -17,7 +18,8 @@ function setup(t: any, status: 'CHATTING' | 'UNMATCHED' = 'CHATTING') {
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('Offline test provider'); });
   t.mock.method(DynamoDBDocumentClient.prototype, 'send', async (command: any) => {
     if (command instanceof QueryCommand) {
-      if (command.input.IndexName) return { Items: [...table.items.values()].filter(item => item.SK === 'PROFILE') };
+      if (command.input.IndexName) return { Items: [...table.items.values()].filter(item => item.SK === 'PROFILE' &&
+        command.input.ExpressionAttributeValues?.[':partition'] === `CAMPUS#${item.campus}#TIER#${budgetGroup(item.budgetTier)}`) };
       if (!command.input.ExpressionAttributeValues?.[':prefix']) return { Items: [...table.items.values()]
         .filter(item => item.PK === command.input.ExpressionAttributeValues?.[':pk']) };
     }
@@ -35,17 +37,20 @@ function setup(t: any, status: 'CHATTING' | 'UNMATCHED' = 'CHATTING') {
   }
   table.put({ PK: 'MATCH#' + pair, SK: 'META', matchId: pair, userA: a, userB: b, status, createdAt: old, icebreaker: '' });
   if (status === 'UNMATCHED') table.put({ PK: 'MATCH#' + pair, SK: 'UNMATCH#' + a, createdAt: closed });
-  async function call(actor: string, routeKey: string, body?: unknown, id = pair) {
+  async function call(actor: string, routeKey: string, body?: unknown, id = pair, queryStringParameters?: Record<string, string>) {
     await new Promise(resolve => setTimeout(resolve, 2));
-    const result = await handler({ routeKey, pathParameters: { id }, body: body && JSON.stringify(body),
+    const result = await handler({ routeKey, pathParameters: { id }, body: body && JSON.stringify(body), queryStringParameters,
       requestContext: { authorizer: { jwt: { claims: { sub: actor, email: actor + '@campus.edu', email_verified: true } } } },
     } as never, {} as never, () => {});
     assert.ok(result && typeof result === 'object' && result.body);
-    if (routeKey === 'GET /deck') assert.equal(result.statusCode, 200, result.body);
     return { status: result.statusCode, body: JSON.parse(result.body) };
   }
   const swipe = (actor: string, targetId: string, direction: 'LEFT' | 'RIGHT') => call(actor, 'POST /swipes', { targetId, direction });
-  const real = async (actor: string) => (await call(actor, 'GET /deck')).body.filter((card: any) => !card.isDemo).map((card: any) => card.userId);
+  const real = async (actor: string) => {
+    const result = await call(actor, 'GET /deck');
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    return result.body.filter((card: any) => !card.isDemo).map((card: any) => card.userId);
+  };
   return { table, call, swipe, real };
 }
 
@@ -121,4 +126,39 @@ test('all demo choices replay on refresh and passing a pending real request with
   assert.equal((await swipe(a, b, 'LEFT')).status, 200);
   assert.equal((await call(b, 'GET /wishlist/requests')).body.incoming.length, 0);
   assert.deepEqual(await real(a), [b]);
+});
+
+test('Discover publishes saved names and actual budgets while filters obey the caller’s wishlist ceiling', async t => {
+  const { table, call } = setup(t, 'UNMATCHED');
+  const base = table.get('USER#' + b, 'PROFILE')!;
+  table.put({ ...base, displayName: 'Krish', interests: 'Private interests', location: { state: 'Bihar', city: 'Patna', college: 'Private college' } });
+  const peers = [
+    ['33333333-3333-4333-8333-333333333333', 'UNDER_300', 'Ananya'],
+    ['44444444-4444-4444-8444-444444444444', '700_1000', 'Kabir'],
+    ['55555555-5555-4555-8555-555555555555', '700_PLUS', 'Meera'],
+  ] as const;
+  for (const [id, budgetTier, displayName] of peers) {
+    table.put({ ...base, PK: 'USER#' + id, userId: id, email: id + '@campus.edu', budgetTier, displayName });
+    table.put({ PK: 'USER#' + id, SK: 'FACE_VERIFICATION', email: id + '@campus.edu', verifiedAt: old });
+  }
+  const all = await call(a, 'GET /deck', undefined, pair, { budgetTier: 'ALL' });
+  assert.equal(all.status, 200, JSON.stringify(all.body));
+  assert.ok(all.body.every((card: any) => budgetCeiling[card.budgetTier as BudgetTier] <= 700));
+  assert.deepEqual(all.body.filter((card: any) => !card.isDemo).map((card: any) => card.userId).sort(), [b, peers[0][0]].sort());
+  const krish = all.body.find((card: any) => card.userId === b);
+  assert.equal(krish.displayName, 'Krish');
+  assert.equal(krish.budgetTier, '300_700');
+  for (const key of ['email', 'age', 'location', 'interests', 'vibe', 'features']) assert.equal(key in krish, false);
+  const lower = await call(a, 'GET /deck', undefined, pair, { budgetTier: 'UNDER_300' });
+  assert.equal(lower.status, 200);
+  assert.ok(lower.body.every((card: any) => card.budgetTier === 'UNDER_300'));
+  assert.equal((await call(a, 'GET /deck')).body.filter((card: any) => !card.isDemo).length, 1);
+  const above = await call(a, 'GET /deck', undefined, pair, { budgetTier: '700_1000' });
+  assert.equal(above.status, 400);
+  assert.equal(above.body.error.code, 'BUDGET_FILTER_TOO_HIGH');
+  assert.equal((await call(a, 'GET /deck', undefined, pair, { budgetTier: 'unsupported' })).status, 400);
+  assert.equal(table.get('USER#' + a, 'PROFILE')?.budgetTier, '300_700');
+  assert.equal((await call(a, 'POST /swipes', { targetId: peers[0][0], direction: 'RIGHT' })).status, 403);
+  await call(b, 'PATCH /profile/details', { displayName: 'Krish Agarwal', age: 22, interests: 'Private interests' });
+  assert.equal((await call(a, 'GET /deck')).body.find((card: any) => card.userId === b).displayName, 'Krish Agarwal');
 });

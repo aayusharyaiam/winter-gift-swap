@@ -3,6 +3,7 @@ import { BadgeCheck, BookOpen, Cookie, Gamepad2, Gift, HeartHandshake, Lamp, Lap
 import { UserBadge } from './presence';
 import { demoName } from './demo-names';
 import type { Card, Wishlist } from '../../backend/src/contracts';
+import { Link } from 'react-router-dom';
 
 export type Direction = 'LEFT' | 'RIGHT';
 type Drag = { id: number; startX: number; startY: number; x: number; y: number; horizontal: boolean };
@@ -15,8 +16,8 @@ const icons: Record<Wishlist[number]['category'], typeof Gift> = {
 const transform = (x: number, y: number, tilt: number) => `translate3d(${x}px, ${y}px, 0) rotate(${tilt}deg)`;
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-export function SwipeCard({ card, budget, focusOnMount = false, practice = false, onChoose }: {
-  card: Card; budget: string; focusOnMount?: boolean; practice?: boolean; onChoose: (direction: Direction, keyboard: boolean) => Promise<void>;
+export function SwipeCard({ card, budget, requestAllowed = true, focusOnMount = false, practice = false, onChoose }: {
+  card: Card; budget: string; requestAllowed?: boolean; focusOnMount?: boolean; practice?: boolean; onChoose: (direction: Direction, keyboard: boolean) => Promise<void>;
 }) {
   const instructions = useId();
   const element = useRef<HTMLDivElement>(null);
@@ -74,6 +75,11 @@ export function SwipeCard({ card, budget, focusOnMount = false, practice = false
 
   async function choose(direction: Direction, keyboard = false) {
     if (pending.current) return;
+    if (direction === 'RIGHT' && !requestAllowed) {
+      setError('Your gift budgets differ. Update your wishlist budget before requesting this exchange.');
+      paint(0, 0, 0);
+      return;
+    }
     pending.current = true;
     cancelAnimationFrame(frame.current);
     frame.current = 0;
@@ -148,7 +154,7 @@ export function SwipeCard({ card, budget, focusOnMount = false, practice = false
         }}>
         <header className="wishlist-header">
           <span className="exchange-avatar"><Gift size={20} aria-hidden="true" /></span>
-          <div><h2>{card.isDemo ? demoName(card.userId) + '’s wishlist' : 'Campus wishlist'}</h2><div className="card-meta">
+          <div><h2>{card.isDemo ? demoName(card.userId) + '’s wishlist' : card.displayName?.trim() ? card.displayName.trim() + '’s wishlist' : 'Campus wishlist'}</h2><div className="card-meta">
             {card.isDemo ? <span>Practice exchange</span> : <><BadgeCheck size={14} /> Campus verified</>} <span>{budget}</span></div>
             <UserBadge userId={card.userId} isDemo={card.isDemo} /></div>
         </header>
@@ -170,9 +176,10 @@ export function SwipeCard({ card, budget, focusOnMount = false, practice = false
     </div>
     <div className="swipe-actions">
       <button className="button secondary" disabled={busy} onClick={() => void choose('LEFT', true)}><X size={18} /> Pass</button>
-      <button className="button primary" disabled={busy} onClick={() => void choose('RIGHT', true)}><HeartHandshake size={18} /> {card.isDemo && !practice ? 'Save demo wishlist' : 'Request exchange'}</button>
+      {requestAllowed ? <button className="button primary" disabled={busy} onClick={() => void choose('RIGHT', true)}><HeartHandshake size={18} /> {card.isDemo && !practice ? 'Save demo wishlist' : 'Request exchange'}</button>
+        : <Link className="button secondary" to="/profile/wishlist">Adjust my budget to exchange</Link>}
     </div>
-    <p id={instructions} className="sr-only">Use left arrow to pass or right arrow to request an exchange.</p>
+    <p id={instructions} className="sr-only">Use left arrow to pass. {requestAllowed ? 'Use right arrow to request an exchange.' : 'Update your wishlist budget before requesting this exchange.'}</p>
     {error && <p role="alert" className="error">{error}</p>}
   </div>;
 }

@@ -4,7 +4,7 @@ import type { APIGatewayProxyEventV2WithJWTAuthorizer, Context } from 'aws-lambd
 import { handler } from './api';
 import { tagWishlist } from './ai';
 import { campusIdentity } from './signup';
-import { profileDetails, publicProfile } from './store';
+import { card, profileDetails, publicProfile } from './store';
 import { budgetGroup, compatibleBudgets, type Wishlist } from './contracts';
 
 const wishlist: Wishlist = [
@@ -85,4 +85,8 @@ test('private profile details stay out of the shared profile representation', ()
   assert.equal('displayName' in publicProfile(profile), false);
   assert.equal('interests' in publicProfile(profile), false);
   assert.equal('age' in publicProfile(profile), false);
+  assert.equal(card(profile).displayName, 'Demo Student');
+  assert.equal(card({ ...profile, displayName: '  ' }).displayName, undefined);
+  assert.equal('interests' in card(profile), false);
+  assert.equal('age' in card(profile), false);
 });

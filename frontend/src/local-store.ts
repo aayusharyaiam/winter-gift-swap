@@ -4,6 +4,7 @@ import { deterministicFeatures, explanations, compare } from '../../backend/src/
 import type { Card, ChatMessage, Match, MeetupDraft, MeetupState, Profile, Spot, ProfileDetails, ThreadMessage, Wishlist } from '../../backend/src/contracts';
 import venueConfig from '../../backend/src/spots.json';
 import { demoProfiles } from '../../backend/src/demo-profiles';
+import { allowedDiscoverBudget, type DiscoverBudget } from '../../backend/src/contracts';
 
 export type MatchCard = Match & { peer: Card };
 
@@ -201,16 +202,18 @@ export function updateLocalBudget(budgetTier: Profile['budgetTier']): Profile {
   return state.profile;
 }
 
-export function getLocalDeck(): Card[] {
+export function getLocalDeck(filter?: DiscoverBudget): Card[] {
   const state = readState();
   const remaining = state?.deckIds ?? sampleDeckCards.map(c => c.userId);
   if (!state?.profile?.vibeComplete || !state.vibe) return [];
+  if (filter && !allowedDiscoverBudget(state.profile.budgetTier, filter)) return [];
+  const sampleBudget = filter && filter !== 'ALL' ? filter : state.profile.budgetTier;
   const owner = { ...state.profile, vibe: state.vibe, features: deterministicFeatures(state.profile.wishlist, state.vibe) };
-  const cards: Card[] = [...sampleDeckCards, ...demoProfiles(state.profile).map(card => ({ ...card, verifiedSwapper: false, sharedInterests: [] }))];
-  return cards.filter(card => remaining.includes(card.userId)).map(card => ({...card, vibe: {version: 1 as const, answers:[3,3,3,3,3], hobbies:card.vibeTags}, features:deterministicFeatures(card.wishlist,{version:1,answers:[3,3,3,3,3],hobbies:card.vibeTags})})).sort((a,b)=>compare(a,b,owner)).map(c=>({userId:c.userId,wishlist:c.wishlist,vibeTags:c.vibeTags,repScore:c.repScore,verifiedSwapper:c.verifiedSwapper,isDemo:true,sharedInterests:explanations(owner,c)}));
+  const cards: Card[] = [...sampleDeckCards, ...demoProfiles({ ...state.profile, budgetTier: sampleBudget }).map(card => ({ ...card, verifiedSwapper: false, sharedInterests: [] }))];
+  return cards.filter(card => remaining.includes(card.userId)).map(card => ({...card, vibe: {version: 1 as const, answers:[3,3,3,3,3], hobbies:card.vibeTags}, features:deterministicFeatures(card.wishlist,{version:1,answers:[3,3,3,3,3],hobbies:card.vibeTags})})).sort((a,b)=>compare(a,b,owner)).map(c=>({userId:c.userId,wishlist:c.wishlist,vibeTags:c.vibeTags,repScore:c.repScore,verifiedSwapper:c.verifiedSwapper,isDemo:true,budgetTier:sampleBudget,sharedInterests:explanations(owner,c)}));
 }
 
-export function resetLocalDeck(): Card[] {
+export function resetLocalDeck(filter?: DiscoverBudget): Card[] {
   const state = readState();
   if (state) {
     const matchedPeers = new Set([...state.matches.map(m => m.peer.userId), ...(state.blockedIds ?? [])]);
@@ -218,7 +221,7 @@ export function resetLocalDeck(): Card[] {
     state.deckIds = candidates.slice(0, 3).map(c => c.userId);
     writeState(state);
   }
-  return getLocalDeck();
+  return getLocalDeck(filter);
 }
 
 export function swipeLocal(targetId: string, direction: 'LEFT' | 'RIGHT'): { matched: boolean; match?: MatchCard } {
