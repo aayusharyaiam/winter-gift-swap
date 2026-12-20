@@ -156,8 +156,9 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
       case 'GET /notifications':
         return json(200, await store.notifications(id));
       case 'POST /notifications': {
-        const { action, ids } = notificationInput.parse(body);
-        await store.updateNotifications(id, action, ids);
+        const input = notificationInput.parse(body);
+        if (input.action === 'CLEAR_ALL') await store.clearAllNotifications(id);
+        else await store.updateNotifications(id, input.action, input.ids);
         return json(200, { updated: true });
       }
       case 'GET /meetups/history':

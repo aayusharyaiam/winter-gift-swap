@@ -39,13 +39,13 @@ export function SharedMeetup({ actor, match, state, apply, onLater }: {
   const mine = actor === match.userA ? draft.userAConfirmed : draft.userBConfirmed;
   const theirs = actor === match.userA ? draft.userBConfirmed : draft.userAConfirmed;
 
-  async function change(revision: number, edit?: Edit) {
+  async function change(revision: number, edit?: Edit, reject = false) {
     if (inFlight.current || locked || revision !== draft.revision) return;
     inFlight.current = true;
     setBusy(true);
     setError('');
     try {
-      apply(await api<MeetupState>(path + (edit ? '/meetup' : '/meetup/confirm'), edit ? 'PATCH' : 'POST',
+      apply(await api<MeetupState>(path + (reject ? '/meetup/reject' : edit ? '/meetup' : '/meetup/confirm'), edit ? 'PATCH' : 'POST',
         { ...edit, revision }));
       setEditing(undefined);
     } catch (cause) {
@@ -147,6 +147,7 @@ export function SharedMeetup({ actor, match, state, apply, onLater }: {
             ? <button className="button primary" disabled={busy || Date.parse(draft.meetupTime) <= Date.now()} onClick={() => void change(reviewed)}>{busy ? 'Confirming…' : 'Confirm this proposal'}</button>
             : <button className="button primary" disabled={busy || Date.parse(draft.meetupTime) <= Date.now()} onClick={() => setReviewed(draft.revision)}>Review to confirm</button>)}
           <button type="button" className={'button ' + (draft.meetupTime ? 'secondary' : 'primary')} disabled={busy} onClick={editProposal}>{draft.meetupTime ? 'Suggest a change' : 'Propose a venue and time'}</button>
+          {draft.meetupTime && <button type="button" className="button secondary" disabled={busy} onClick={() => void change(draft.revision, undefined, true)}>{mine ? 'Cancel proposal' : 'Reject proposal'}</button>}
           <button type="button" className="text-button" disabled={busy} onClick={() => { setReviewed(undefined); onLater(); }}>Reply later</button>
         </div>
       </>}

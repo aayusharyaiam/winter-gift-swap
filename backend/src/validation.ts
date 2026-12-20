@@ -59,10 +59,10 @@ export const meetupEditInput = meetupRevision.extend({
   demoMode: z.boolean().optional(),
 });
 export const meetupConfirmInput = meetupRevision;
-export const notificationInput = z.object({
+export const notificationInput = z.union([z.object({
   action: z.enum(['READ', 'CLEAR']),
   ids: z.array(z.string().regex(/^[\dTZ:.\-]{24}#[\da-f-]{36}$/i)).min(1).max(notificationLimit),
-}).strict();
+}).strict(), z.object({ action: z.literal('CLEAR_ALL') }).strict()]);
 
 export const presenceInput = z.object({
   lat: z.number().min(-90).max(90),

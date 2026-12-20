@@ -183,6 +183,15 @@ export async function updateNotifications(actor: string, action: 'READ' | 'CLEAR
   }));
 }
 
+export async function clearAllNotifications(actor: string) {
+  const rows = await userItems(actor, 'NOTIFICATION#');
+  // Clear the caller's snapshot, including older pages, without deleting later arrivals.
+  for (let offset = 0; offset < rows.length; offset += notificationLimit) {
+    await updateNotifications(actor, 'CLEAR', rows.slice(offset, offset + notificationLimit)
+      .filter(row => typeof row.id === 'string').map(row => row.id as string));
+  }
+}
+
 export async function declineRequest(actor: string, requester: string) {
   await db.send(new UpdateCommand({ TableName: table(), Key: { PK: user(actor), SK: 'REQUEST#' + requester },
     UpdateExpression: 'SET #status = :declined', ConditionExpression: '#status = :pending',

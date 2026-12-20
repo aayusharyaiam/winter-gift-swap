@@ -22,6 +22,7 @@ export function NotificationCentre({ actor }: { actor: string }) {
     const next = await api<AppNotification[]>('/notifications', 'GET', undefined, signal);
     // A newer poll or a clear made while this was loading wins.
     if (signal?.aborted || started !== version.current) return;
+    next.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
     setRows(next);
     setSelected(current => current.filter(id => next.some(row => row.id === id)));
     try { const saved = localStorage.getItem(storageKey) ?? ''; if (saved > shown.current) shown.current = saved; } catch { /* Keep the in-memory marker. */ }
@@ -44,20 +45,22 @@ export function NotificationCentre({ actor }: { actor: string }) {
   // Popups step aside on their own. The notification stays in the centre until it is cleared.
   useEffect(() => {
     if (!popup) return;
-    const timer = setTimeout(() => setPopup(undefined), 10_000);
+    const timer = setTimeout(() => setPopup(undefined), 4_000);
     return () => clearTimeout(timer);
   }, [popup]);
 
-  async function update(action: 'READ' | 'CLEAR', ids: string[]) {
-    if (!ids.length) return;
+  async function update(action: 'READ' | 'CLEAR' | 'CLEAR_ALL', ids: string[] = []) {
+    if (action !== 'CLEAR_ALL' && !ids.length) return;
     version.current++;
     setBusy(true);
     setError('');
     try {
-      await api('/notifications', 'POST', { action, ids });
+      await api('/notifications', 'POST', action === 'CLEAR_ALL' ? { action } : { action, ids });
       version.current++;
-      setRows(current => action === 'CLEAR' ? current?.filter(row => !ids.includes(row.id)) : current?.map(row => ids.includes(row.id) ? { ...row, read: true } : row));
-      if (action === 'CLEAR') setSelected(current => current.filter(id => !ids.includes(id)));
+      setRows(current => action === 'CLEAR_ALL' ? [] : action === 'CLEAR' ? current?.filter(row => !ids.includes(row.id)) : current?.map(row => ids.includes(row.id) ? { ...row, read: true } : row));
+      if (action === 'CLEAR_ALL') setSelected([]);
+      else if (action === 'CLEAR') setSelected(current => current.filter(id => !ids.includes(id)));
+      if (action !== 'READ') setPopup(undefined);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Try again.'); }
     finally { setBusy(false); }
   }
@@ -92,9 +95,8 @@ export function NotificationCentre({ actor }: { actor: string }) {
           <div className="notification-tools">
             <label><input type="checkbox" checked={selected.length === all.length} onChange={event => setSelected(event.target.checked ? all : [])} /> Select all</label>
             {unread.length > 0 && <button type="button" className="text-button" disabled={busy} onClick={() => void update('READ', unread.map(row => row.id))}>Mark all read</button>}
-            {selected.length > 0 && selected.length < all.length
-              ? <button type="button" className="text-button" disabled={busy} onClick={() => void update('CLEAR', selected)}>Clear selected ({selected.length})</button>
-              : <button type="button" className="text-button" disabled={busy} onClick={() => void update('CLEAR', all)}>Clear all</button>}
+            {selected.length > 0 && <button type="button" className="text-button" disabled={busy} onClick={() => void update('CLEAR', selected)}>Clear selected ({selected.length})</button>}
+            <button type="button" className="text-button" disabled={busy} onClick={() => void update('CLEAR_ALL')}>Clear all</button>
           </div>
           <ul className="notification-list">
             {rows.map(row => {

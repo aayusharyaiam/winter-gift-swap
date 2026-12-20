@@ -422,7 +422,7 @@ function MeetupNotice({ message, actor, match, meetup, busy, path, onAction }: {
     <div className="actions">
       {open && !accepted && !expired && <button type="button" className="button primary compact-btn" disabled={busy} onClick={() => void onAction('confirm', revision)}>Accept</button>}
       {open && <button type="button" className="button secondary compact-btn" disabled={busy} onClick={() => void onAction('reject', revision)}>{accepted ? 'Cancel proposal' : 'Reject'}</button>}
-      <Link className="button secondary compact-btn" to={path}>View</Link>
+      <Link className="button secondary compact-btn" to={path}>View details</Link>
     </div>
   </>;
 }
