@@ -398,4 +398,4 @@ These are evident from the code and are not features.
 
 ## Contributors
 
-See [CONTRIBUTIONS.md](CONTRIBUTIONS.md) for the repository-wide contribution summary and evidence. Counts there cover the reviewed local history through `81c362b`; Git author counts describe commits, not hours, effort, code ownership, or quality. AI co-author trailers appear on some commits and are recorded where present.
+See [CONTRIBUTIONS.md](CONTRIBUTIONS.md) for the team overview, per-contributor stacks and contributions, representative evidence, and history method. Vijay's team-confirmed work includes AWS/IAM setup, frontend and Figma design, Amplify/backend integration, and technical documentation; it was integrated by teammates and is not represented by an individual Git author count.
