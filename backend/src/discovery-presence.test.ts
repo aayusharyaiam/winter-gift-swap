@@ -11,38 +11,43 @@ const owner = { userId: 'owner', email: 'owner@campus.edu', campus: 'campus.edu'
   features: deterministicFeatures(wishlist, vibe), vibeTags: ['bookish'], budgetTier: '300_700',
   repScore: 100, verifiedSwaps: 0, surpriseIdeas: [], aiFallback: true, updatedAt: '', createdAt: '', priorityBoost: false } as StoredProfile;
 
-test('passed people return in vibe order while accepted and blocked people stay excluded; sparse decks add labeled demos', async t => {
-  const candidates = ['passed', 'accepted', 'blocked', 'other'].map(userId => ({ ...owner, userId, email: userId + '@campus.edu',
+test('passed, pending and unmatched people return in vibe order; active matches, blocks and reports stay excluded', async t => {
+  const candidates = ['passed', 'accepted', 'unmatched', 'matched', 'blocked', 'blockedBy', 'reported', 'other'].map(userId => ({ ...owner, userId, email: userId + '@campus.edu',
     ...(userId === 'other' && { vibe: { ...vibe, answers: [5, 4, 3, 2, 1] } }) }));
   t.mock.method(DynamoDBDocumentClient.prototype, 'send', async (command: any) => {
-    if (command instanceof GetCommand) return { Item: { email: String(command.input.Key?.PK).slice(5) + '@campus.edu', verifiedAt: 'now' } };
+    if (command instanceof GetCommand) {
+      const { PK, SK } = command.input.Key!;
+      if (SK === 'FACE_VERIFICATION') return { Item: { email: String(PK).slice(5) + '@campus.edu', verifiedAt: 'now' } };
+      if (PK === 'MATCH#matched_owner') return { Item: { status: 'CHATTING' } };
+      if (PK === 'MATCH#owner_unmatched') return { Item: { status: 'UNMATCHED' } };
+      if (PK === 'USER#blockedBy' && SK === 'BLOCK#owner') return { Item: {} };
+      return {};
+    }
     if (command instanceof QueryCommand) {
       if (command.input.IndexName) return { Items: candidates };
       if (command.input.ExpressionAttributeValues?.[':prefix'] === 'REVIEW#') return { Items: [] };
-      return { Items: [{ SK: 'SWIPE#passed', direction: 'LEFT' }, { SK: 'SWIPE#accepted', direction: 'RIGHT' }, { SK: 'BLOCK#blocked' }] };
+      return { Items: [{ SK: 'SWIPE#passed', direction: 'LEFT' }, { SK: 'SWIPE#accepted', direction: 'RIGHT' },
+        { SK: 'BLOCK#blocked' }, { SK: 'REPORTED#reported' }, { SK: 'MATCH#owner_unmatched', otherUserId: 'unmatched' }] };
     }
     throw new Error('Unexpected command');
   });
   const cards = await deck(owner, 10);
-  assert.deepEqual(cards.filter(card => !card.isDemo).map(card => card.userId), ['passed', 'other']);
-  assert.ok(cards.some(card => card.isDemo));
+  assert.deepEqual(cards.filter(card => !card.isDemo).map(card => card.userId), ['accepted', 'passed', 'unmatched', 'other']);
+  assert.equal(cards.filter(card => card.isDemo).length, 3);
   assert.ok(cards.filter(card => card.isDemo).every(card => demoProfileIds.includes(card.userId)));
-  assert.deepEqual((await deck(owner, 10)).map(card => card.userId), cards.map(card => card.userId));
+  assert.deepEqual((await deck(owner, 10)).filter(card => !card.isDemo).map(card => card.userId), cards.filter(card => !card.isDemo).map(card => card.userId));
 });
 
-test('a passed wishlist may become accepted but an accepted request cannot turn into a pass', async t => {
+test('replayed demo or pending wishlists can be saved and passed again', async t => {
   let previous: string | undefined;
   t.mock.method(DynamoDBDocumentClient.prototype, 'send', async (command: PutCommand) => {
-    assert.match(command.input.ConditionExpression!, /direction = :left/);
-    if (previous && previous !== command.input.Item?.direction && previous !== 'LEFT') {
-      throw Object.assign(new Error(), { name: 'ConditionalCheckFailedException' });
-    }
     previous = command.input.Item?.direction;
     return {};
   });
   assert.equal(await saveSwipe('owner', 'peer', 'LEFT'), true);
   assert.equal(await saveSwipe('owner', 'peer', 'RIGHT'), true);
-  assert.equal(await saveSwipe('owner', 'peer', 'LEFT'), false);
+  assert.equal(await saveSwipe('owner', 'peer', 'LEFT'), true);
+  assert.equal(previous, 'LEFT');
 });
 
 test('presence expires and one hidden tab does not hide another active tab', async t => {

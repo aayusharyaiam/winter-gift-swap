@@ -180,27 +180,31 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         }
         const target = await store.getProfile(targetId);
         if (id === targetId || !target || !complete(target) || target.campus !== profile.campus || !compatibleBudgets(target.budgetTier, profile.budgetTier)
-            || !await faceVerified(target.userId, target.email) || await store.blocked(id, targetId)) return failure(403, 'CARD_UNAVAILABLE', 'This card is no longer available.');
-        if (requestAction && !await store.reciprocal(id, targetId)) return failure(409, 'REQUEST_UNAVAILABLE', 'This request is no longer available.');
-        const alreadyRequested = direction === 'RIGHT' && await store.reciprocal(targetId, id);
-        if (!await store.saveSwipe(id, targetId, direction, true, requestAction)) return failure(409, 'ALREADY_SWIPED', 'This request changed. Reload your requests.');
-        if (direction === 'LEFT') return json(200, { matched: false });
-        if (!await store.reciprocal(id, targetId)) {
-          if (!alreadyRequested) await store.notifyUser(targetId, { kind: 'REQUEST_RECEIVED' });
-          return json(200, { matched: false });
-        }
+            || !await faceVerified(target.userId, target.email) || await store.discoverySuppressed(id, targetId)) return failure(403, 'CARD_UNAVAILABLE', 'This card is no longer available.');
         const [userA, userB] = [id, targetId].sort();
         const matchId = userA + '_' + userB;
         const existing = await store.getMatch(matchId);
-        if (existing && store.matchClosed(existing)) return json(200, { matched: false });
-        if (!existing) {
+        if (existing && existing.status !== 'UNMATCHED') return failure(409, 'CARD_UNAVAILABLE', 'This exchange is already matched or unavailable.');
+        const after = await store.consentAfter(existing);
+        if (requestAction && !await store.reciprocal(id, targetId, after)) return failure(409, 'REQUEST_UNAVAILABLE', 'This request is no longer available.');
+        const alreadyRequested = direction === 'RIGHT' && await store.reciprocal(targetId, id, after);
+        if (!await store.saveSwipe(id, targetId, direction, true, requestAction, Boolean(after && !alreadyRequested))) return failure(409, 'ALREADY_SWIPED', 'This request changed. Reload your requests.');
+        if (direction === 'LEFT') return json(200, { matched: false });
+        if (!await store.reciprocal(id, targetId, after)) {
+          if (!alreadyRequested) await store.notifyUser(targetId, { kind: 'REQUEST_RECEIVED' });
+          return json(200, { matched: false });
+        }
+        if (!existing || existing.status === 'UNMATCHED') {
           const created = await store.createMatch({
             matchId, userA, userB, status: 'CHATTING', createdAt: new Date().toISOString(),
             icebreaker: 'What small gift would make a cold day on campus a little warmer?',
-          }, [profile, target]);
+          }, [profile, target], existing, after);
           if (created) {
             await store.notifyUser(targetId, { kind: 'REQUEST_ACCEPTED', matchId });
             await store.setIcebreaker(matchId, await icebreaker([profile, target]));
+          } else {
+            const current = await store.getMatch(matchId);
+            if (!current || store.matchClosed(current)) return failure(409, 'CARD_UNAVAILABLE', 'This request changed. Reload Discover.');
           }
         }
         return json(200, { matched: true, matchId });

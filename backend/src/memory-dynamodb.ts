@@ -20,11 +20,11 @@ export class MemoryTable {
     const test = (term: string) => {
       const exists = /^attribute_(not_)?exists\(([\w#.]+)\)$/.exec(term);
       if (exists) return (this.#read(item, exists[2], input.ExpressionAttributeNames) === undefined) === Boolean(exists[1]);
-      const compare = /^([\w#.]+) (=|<>) (:\w+)$/.exec(term);
+      const compare = /^([\w#.]+) (=|<>|>) (:\w+)$/.exec(term);
       if (!compare) throw new Error('Unsupported condition: ' + term);
       const value = this.#read(item, compare[1], input.ExpressionAttributeNames);
       const expected = input.ExpressionAttributeValues![compare[3]];
-      return compare[2] === '=' ? value === expected : value !== expected;
+      return compare[2] === '=' ? value === expected : compare[2] === '>' ? value !== undefined && value > expected : value !== expected;
     };
     return !input.ConditionExpression || input.ConditionExpression.split(' OR ').some(part => part.split(' AND ').every(term => test(term.trim())));
   }

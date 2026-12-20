@@ -604,6 +604,8 @@ input:focus, select:focus, textarea:focus {
   align-self: flex-end;
 }
 .bubble-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .2rem; }
+.bubble.system-bubble { align-self: center; width: min(100%, 560px); max-width: 100%; margin-inline: auto; text-align: center; border-radius: 14px; background: var(--purple-light); }
+.system-bubble .bubble-head, .system-bubble .actions { justify-content: center; flex-wrap: wrap; }
 .bubble-head strong { font-size: .74rem; opacity: .85; }
 .bubble-time { font-family: var(--font-mono); font-size: .68rem; opacity: .75; }
 

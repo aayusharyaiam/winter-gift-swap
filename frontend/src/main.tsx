@@ -359,7 +359,7 @@ function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChan
           <div className="comic-card deck-empty">
             <Gift size={28} aria-hidden="true" />
             <h2>You’re caught up!</h2>
-            <p className="muted">You’ve seen the available wishlists. Check your unlocked DMs or reload the deck.</p>
+            <p className="muted">Reload for more AI demo wishlists and available campus profiles, including people you passed or unmatched.</p>
             <div className="actions">
               <Link className="button primary" to="/matches">
                 <MessageCircle size={17} /> Open Matches & DMs
@@ -369,7 +369,7 @@ function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChan
                 setNotice('');
                 setError('');
                 setAttempt(value => value + 1);
-              }}>Reload passed wishlists</button>
+              }}>Reload Discover</button>
             </div>
           </div>
         )}

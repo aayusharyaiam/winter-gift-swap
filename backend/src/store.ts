@@ -102,17 +102,24 @@ export async function deck(profile: StoredProfile, limit: number) {
   ]);
   const excluded = new Set<unknown>([profile.userId]);
   for (const item of items) {
-    if (item.otherUserId) excluded.add(item.otherUserId);
-    if (typeof item.SK === 'string' && (/^(BLOCK|BLOCKEDBY)#/.test(item.SK) || (item.SK.startsWith('SWIPE#') && item.direction === 'RIGHT'))) excluded.add(item.SK.split('#')[1]);
+    if (typeof item.SK === 'string' && /^(BLOCK|BLOCKEDBY|REPORTED|REPORTEDBY)#/.test(item.SK)) excluded.add(item.SK.split('#')[1]);
   }
   const eligible = (candidates as StoredProfile[])
     .filter(candidate => complete(candidate) && !excluded.has(candidate.userId) && compatibleBudgets(profile.budgetTier, candidate.budgetTier));
-  const checks = await Promise.all(eligible.map(candidate => faceVerified(candidate.userId, candidate.email)));
+  const checks = await Promise.all(eligible.map(async candidate => {
+    const [verified, suppressed, match] = await Promise.all([faceVerified(candidate.userId, candidate.email),
+      discoverySuppressed(profile.userId, candidate.userId), getMatch([profile.userId, candidate.userId].sort().join('_'))]);
+    return verified && !suppressed && (!match || match.status === 'UNMATCHED');
+  }));
   const people = eligible.filter((_, index) => checks[index]);
-  const demos = people.length < Math.min(6, limit) ? demoProfiles(profile).filter(candidate => !excluded.has(candidate.userId)) : [];
-  const selected = [...people.map(candidate => ({ ...candidate, isDemo: false })), ...demos]
-    .sort((a, b) => compare(a, b, profile))
-    .slice(0, limit);
+  const demoCount = Math.min(3, people.length ? Math.max(0, limit - 1) : limit);
+  const catalog = demoProfiles(profile);
+  const start = Math.floor(Math.random() * catalog.length);
+  const demos = [...catalog.slice(start), ...catalog.slice(0, start)].slice(0, demoCount).sort((a, b) => compare(a, b, profile));
+  const real = people.sort((a, b) => compare(a, b, profile)).slice(0, limit - demoCount)
+    .map(candidate => ({ ...candidate, isDemo: false as const }));
+  // A couple of labeled samples lead into real people, with another sample later in the deck.
+  const selected = [...demos.slice(0, 2), ...real.slice(0, 2), ...demos.slice(2), ...real.slice(2)];
   return Promise.all(selected.map(async candidate => ({
     ...card(candidate), isDemo: candidate.isDemo, sharedInterests: explanations(profile, candidate),
     ...(candidate.isDemo ? {} : { reviewSummary: await reviewSummary(candidate.userId) }),
@@ -120,19 +127,18 @@ export async function deck(profile: StoredProfile, limit: number) {
 
 }
 
-export async function saveSwipe(actor: string, target: string, direction: 'LEFT' | 'RIGHT', trackRequest = false, acceptRequest = false) {
+export async function saveSwipe(actor: string, target: string, direction: 'LEFT' | 'RIGHT', trackRequest = false, acceptRequest = false, renewRequest = false) {
   try {
     const swipe = {
       TableName: table(), Item: { PK: user(actor), SK: 'SWIPE#' + target, direction, createdAt: new Date().toISOString(),
         ...(acceptRequest && { reply: true }) },
-      ConditionExpression: 'attribute_not_exists(PK) OR direction = :direction OR direction = :left',
-      ExpressionAttributeValues: { ':direction': direction, ':left': 'LEFT' },
     };
     if (trackRequest && direction === 'RIGHT') {
       await db.send(new TransactWriteCommand({ TransactItems: [
         { Put: swipe },
         { Update: { TableName: table(), Key: { PK: user(target), SK: 'REQUEST#' + actor },
-          UpdateExpression: 'SET #status = if_not_exists(#status, :pending), createdAt = if_not_exists(createdAt, :now)',
+          UpdateExpression: renewRequest ? 'SET #status = :pending, createdAt = :now'
+            : 'SET #status = if_not_exists(#status, :pending), createdAt = if_not_exists(createdAt, :now)',
           ExpressionAttributeNames: { '#status': 'status' },
           ExpressionAttributeValues: { ':pending': 'PENDING', ':now': swipe.Item.createdAt } } },
         ...(acceptRequest ? [{ Update: { TableName: table(), Key: { PK: user(actor), SK: 'REQUEST#' + target },
@@ -140,7 +146,10 @@ export async function saveSwipe(actor: string, target: string, direction: 'LEFT'
           ExpressionAttributeNames: { '#status': 'status' },
           ExpressionAttributeValues: { ':accepted': 'ACCEPTED', ':pending': 'PENDING' } } }] : []),
       ] }));
-    } else await db.send(new PutCommand(swipe));
+    } else if (trackRequest) await db.send(new TransactWriteCommand({ TransactItems: [
+      { Put: swipe }, { Delete: { TableName: table(), Key: { PK: user(target), SK: 'REQUEST#' + actor } } },
+    ] }));
+    else await db.send(new PutCommand(swipe));
   } catch (error) {
     if (!isConditional(error) && !(error instanceof Error && error.name === 'TransactionCanceledException')) throw error;
     return false;
@@ -207,11 +216,14 @@ export async function wishlistRequests(profile: StoredProfile): Promise<Wishlist
     const matchId = [actor, peerId].sort().join('_');
     const [peer, match, request] = await Promise.all([getProfile(peerId), getMatch(matchId),
       incoming ? Promise.resolve(row) : get(user(peerId), 'REQUEST#' + actor)]);
-    if (!peer || peer.campus !== profile.campus || await blocked(actor, peerId) || (match && matchClosed(match))) return null;
-    if (incoming && (match || !await reciprocal(actor, peerId))) return null;
-    const status = match ? 'ACCEPTED' : request?.status === 'DECLINED' ? 'DECLINED' : 'PENDING';
+    if (!peer || peer.campus !== profile.campus || await discoverySuppressed(actor, peerId) || match?.status === 'BLOCKED') return null;
+    const after = await consentAfter(match);
+    const activeMatch = match && match.status !== 'UNMATCHED';
+    if (after && !incoming && String(row.createdAt ?? '') <= after) return null;
+    if (incoming && (activeMatch || !await reciprocal(actor, peerId, after))) return null;
+    const status = activeMatch ? 'ACCEPTED' : request?.status === 'DECLINED' ? 'DECLINED' : 'PENDING';
     return { userId: peerId, peer: card(peer), createdAt: String(row.createdAt ?? ''), status,
-      ...(!incoming && { initiatedByYou: row.reply !== true }), ...(match && { matchId }) };
+      ...(!incoming && { initiatedByYou: row.reply !== true }), ...(activeMatch && { matchId }) };
   }
   const clean = (rows: (WishlistRequest | null)[]) => rows.filter((row): row is WishlistRequest => row !== null)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -243,8 +255,9 @@ export async function pastMeetups(actor: string): Promise<PastMeetup[]> {
     .sort((a, b) => b.lock.meetupTime.localeCompare(a.lock.meetupTime));
 }
 
-export async function reciprocal(actor: string, target: string) {
-  return (await get(user(target), 'SWIPE#' + actor))?.direction === 'RIGHT';
+export async function reciprocal(actor: string, target: string, after?: string) {
+  const swipe = await get(user(target), 'SWIPE#' + actor);
+  return swipe?.direction === 'RIGHT' && (!after || (typeof swipe.createdAt === 'string' && swipe.createdAt > after));
 }
 
 export async function blocked(actor: string, target: string) {
@@ -252,10 +265,24 @@ export async function blocked(actor: string, target: string) {
   return Boolean(first || second);
 }
 
+export async function discoverySuppressed(actor: string, target: string) {
+  const [isBlocked, reported, reportedBy] = await Promise.all([blocked(actor, target),
+    get(user(actor), 'REPORTED#' + target), get(user(target), 'REPORTED#' + actor)]);
+  return Boolean(isBlocked || reported || reportedBy);
+}
+
+export async function consentAfter(match: Match | undefined) {
+  if (match?.status !== 'UNMATCHED') return undefined;
+  if (match.unmatchedAt) return match.unmatchedAt;
+  // Older unmatched records already have an audit marker, even though their swipes were retained.
+  const markers = await Promise.all([match.userA, match.userB].map(actor => get(matchKey(match.matchId), 'UNMATCH#' + actor)));
+  return markers.map(row => row?.createdAt).filter((value): value is string => typeof value === 'string').sort().at(-1) ?? match.createdAt;
+}
+
 export async function getMatch(id: string): Promise<Match | undefined> {
   return await get(matchKey(id), 'META') as Match | undefined;
 }
-export async function createMatch(match: Match, profiles: StoredProfile[]) {
+export async function createMatch(match: Match, profiles: StoredProfile[], previous?: Match, after?: string) {
   const { matchId, userA, userB, status, createdAt } = match;
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
@@ -264,10 +291,21 @@ export async function createMatch(match: Match, profiles: StoredProfile[]) {
           ConditionExpression: 'campus = :campus AND budgetTier = :tier',
           UpdateExpression: 'SET priorityBoost = :clear, updatedAt = :now',
           ExpressionAttributeValues: { ':campus': profile.campus, ':tier': profile.budgetTier, ':clear': false, ':now': createdAt } } })),
-        ...[[userA, userB], [userB, userA]].map(([actor, peer]) => ({ ConditionCheck: {
-          TableName: table(), Key: { PK: user(actor), SK: 'BLOCK#' + peer }, ConditionExpression: 'attribute_not_exists(PK)',
-        } })),
-        { Put: { TableName: table(), Item: { PK: matchKey(matchId), SK: 'META', ...match }, ConditionExpression: 'attribute_not_exists(PK)' } },
+        ...[[userA, userB], [userB, userA]].flatMap(([actor, peer]) => ['BLOCK#', 'REPORTED#'].map(prefix => ({ ConditionCheck: {
+          TableName: table(), Key: { PK: user(actor), SK: prefix + peer }, ConditionExpression: 'attribute_not_exists(PK)',
+        } }))),
+        ...[userA, userB].map(actor => ({ ConditionCheck: { TableName: table(),
+          Key: { PK: user(actor), SK: 'SWIPE#' + (actor === userA ? userB : userA) },
+          ConditionExpression: 'direction = :right' + (previous ? ' AND createdAt > :after' : ''),
+          ExpressionAttributeValues: { ':right': 'RIGHT', ...(previous && { ':after': after ?? previous.unmatchedAt ?? previous.createdAt }) } } })),
+        { Put: { TableName: table(), Item: { PK: matchKey(matchId), SK: 'META', ...match },
+          ConditionExpression: previous ? '#status = :unmatched AND ' + (previous.unmatchedAt ? 'unmatchedAt = :previous' : 'createdAt = :previous') : 'attribute_not_exists(PK)',
+          ...(previous && { ExpressionAttributeNames: { '#status': 'status' },
+            ExpressionAttributeValues: { ':unmatched': 'UNMATCHED', ':previous': previous.unmatchedAt ?? previous.createdAt } }) } },
+        ...(previous ? [userA, userB].flatMap(actor => [
+          { Delete: { TableName: table(), Key: { PK: matchKey(matchId), SK: 'UNMATCH#' + actor } } },
+          { Delete: { TableName: table(), Key: consecutiveKey(matchId, actor) } },
+        ]) : []),
         ...[[userA, userB], [userB, userA]].map(([id, otherUserId]) => ({ Put: {
           TableName: table(), Item: { PK: user(id), SK: matchKey(matchId), matchId, otherUserId, status, createdAt },
         } })),
@@ -275,7 +313,8 @@ export async function createMatch(match: Match, profiles: StoredProfile[]) {
       return true;
     } catch (error) {
       if (error instanceof Error && error.name === 'TransactionCanceledException') {
-        if (await getMatch(matchId)) return false;
+        const current = await getMatch(matchId);
+        if (current && current.status !== 'UNMATCHED') return false;
         if ('CancellationReasons' in error && Array.isArray(error.CancellationReasons) &&
             error.CancellationReasons.some(reason => reason?.Code === 'TransactionConflict') && attempt < 4) {
           await new Promise(resolve => setTimeout(resolve, 25 * (attempt + 1)));
@@ -632,6 +671,10 @@ export async function closeExchange(actor: string, target: string, match: Match 
     ...(options.unmatch && pk ? [{ Put: { TableName: table(),
       Item: { PK: pk, SK: 'UNMATCH#' + actor, createdAt }, ConditionExpression: 'attribute_not_exists(PK)',
     } }] : []),
+    ...(options.unmatch && updateMatch ? [[actor, target], [target, actor]].flatMap(([owner, peer]) => [
+      { Delete: { TableName: table(), Key: { PK: user(owner), SK: 'SWIPE#' + peer } } },
+      { Delete: { TableName: table(), Key: { PK: user(owner), SK: 'REQUEST#' + peer } } },
+    ]) : []),
     ...(options.block ? [
       { Put: { TableName: table(), Item: { PK: user(actor), SK: 'BLOCK#' + target, createdAt } } },
       { Put: { TableName: table(), Item: { PK: user(target), SK: 'BLOCKEDBY#' + actor, createdAt } } },
@@ -639,14 +682,14 @@ export async function closeExchange(actor: string, target: string, match: Match 
     ...(options.report && match ? [{ Put: { TableName: table(), Item: {
       PK: 'REPORT#' + randomUUID(), SK: 'META', reporterId: actor, reportedUserId: target,
       matchId: match.matchId, reason: options.report.reason, details: options.report.details ?? '', createdAt, status: 'OPEN',
-    } } }] : []),
+    } } }, ...reportVisibilityWrites(actor, target, createdAt)] : []),
     ...(!match ? [{ ConditionCheck: { TableName: table(), Key: { PK: matchKey([actor, target].sort().join('_')), SK: 'META' },
       ConditionExpression: 'attribute_not_exists(PK)',
     } }] : []),
     ...(pk && updateMatch ? [{ PK: pk, SK: 'META' }, ...[actor, target].map(id => ({ PK: user(id), SK: pk }))].map(Key => ({
-      Update: { TableName: table(), Key, UpdateExpression: 'SET #status = :closed',
+      Update: { TableName: table(), Key, UpdateExpression: 'SET #status = :closed, unmatchedAt = :closedAt',
         ConditionExpression: '#status = :previous', ExpressionAttributeNames: { '#status': 'status' },
-        ExpressionAttributeValues: { ':closed': options.block ? 'BLOCKED' : 'UNMATCHED', ':previous': updateMatch.status },
+        ExpressionAttributeValues: { ':closed': options.block ? 'BLOCKED' : 'UNMATCHED', ':previous': updateMatch.status, ':closedAt': createdAt },
       },
     })) : []),
     ...(lock?.status === 'LOCKED' ? [{ Update: { TableName: table(), Key: { PK: 'LOCK#' + lock.lockId, SK: 'META' },
@@ -656,12 +699,20 @@ export async function closeExchange(actor: string, target: string, match: Match 
   ] }));
 }
 
+function reportVisibilityWrites(reporter: string, target: string, createdAt: string) {
+  return [
+    { Put: { TableName: table(), Item: { PK: user(reporter), SK: 'REPORTED#' + target, createdAt } } },
+    { Put: { TableName: table(), Item: { PK: user(target), SK: 'REPORTEDBY#' + reporter, createdAt } } },
+  ];
+}
+
 export async function reportUser(reporterId: string, report: { reportedUserId: string; matchId?: string; reason: string; details?: string }) {
   const reportId = randomUUID();
-  await db.send(new PutCommand({ TableName: table(), Item: {
+  const createdAt = new Date().toISOString();
+  await db.send(new TransactWriteCommand({ TransactItems: [{ Put: { TableName: table(), Item: {
     PK: 'REPORT#' + reportId, SK: 'META', reporterId, ...Object.fromEntries(Object.entries(report).filter(([, value]) => value !== undefined)),
-    createdAt: new Date().toISOString(), status: 'OPEN',
-  } }));
+    createdAt, status: 'OPEN',
+  } } }, ...reportVisibilityWrites(reporterId, report.reportedUserId, createdAt)] }));
   return reportId;
 }
 

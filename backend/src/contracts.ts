@@ -29,6 +29,7 @@ export const spamLimits = { unansweredMessages: 5, warnings: 5 } as const;
 export type SpamStatus = { warningCount: number; banned: boolean };
 
 export type Match = {
+  unmatchedAt?: string;
   matchId: string;
   userA: string;
   userB: string;

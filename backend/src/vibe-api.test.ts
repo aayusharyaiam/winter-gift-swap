@@ -16,7 +16,7 @@ test('vibe lifecycle preserves edits, gates legacy users, ranks before limit and
         if (command instanceof GetCommand && command.input.Key?.SK === 'FACE_VERIFICATION')
             return { Item: command.input.Key.PK === 'USER#unverified' ? undefined : { email: profile.email, verifiedAt: '2026-01-01' } };
         if (command instanceof GetCommand)
-            return { Item: profile };
+            return command.input.Key?.SK === 'PROFILE' ? { Item: profile } : {};
         if (command instanceof PutCommand) {
             assert.equal(command.input.ConditionExpression, 'updatedAt = :previous');
             assert.equal(command.input.ExpressionAttributeValues?.[':previous'], profile.updatedAt);

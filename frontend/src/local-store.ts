@@ -3,6 +3,7 @@ import { vibeEditInput } from '../../backend/src/validation';
 import { deterministicFeatures, explanations, compare } from '../../backend/src/vibe';
 import type { Card, ChatMessage, Match, MeetupDraft, MeetupState, Profile, Spot, ProfileDetails, ThreadMessage, Wishlist } from '../../backend/src/contracts';
 import venueConfig from '../../backend/src/spots.json';
+import { demoProfiles } from '../../backend/src/demo-profiles';
 
 export type MatchCard = Match & { peer: Card };
 
@@ -205,14 +206,16 @@ export function getLocalDeck(): Card[] {
   const remaining = state?.deckIds ?? sampleDeckCards.map(c => c.userId);
   if (!state?.profile?.vibeComplete || !state.vibe) return [];
   const owner = { ...state.profile, vibe: state.vibe, features: deterministicFeatures(state.profile.wishlist, state.vibe) };
-  return sampleDeckCards.filter(card => remaining.includes(card.userId)).map(card => ({...card, vibe: {version: 1 as const, answers:[3,3,3,3,3], hobbies:card.vibeTags}, features:deterministicFeatures(card.wishlist,{version:1,answers:[3,3,3,3,3],hobbies:card.vibeTags})})).sort((a,b)=>compare(a,b,owner)).map(c=>({userId:c.userId,wishlist:c.wishlist,vibeTags:c.vibeTags,repScore:c.repScore,verifiedSwapper:c.verifiedSwapper,isDemo:true,sharedInterests:explanations(owner,c)}));
+  const cards: Card[] = [...sampleDeckCards, ...demoProfiles(state.profile).map(card => ({ ...card, verifiedSwapper: false, sharedInterests: [] }))];
+  return cards.filter(card => remaining.includes(card.userId)).map(card => ({...card, vibe: {version: 1 as const, answers:[3,3,3,3,3], hobbies:card.vibeTags}, features:deterministicFeatures(card.wishlist,{version:1,answers:[3,3,3,3,3],hobbies:card.vibeTags})})).sort((a,b)=>compare(a,b,owner)).map(c=>({userId:c.userId,wishlist:c.wishlist,vibeTags:c.vibeTags,repScore:c.repScore,verifiedSwapper:c.verifiedSwapper,isDemo:true,sharedInterests:explanations(owner,c)}));
 }
 
 export function resetLocalDeck(): Card[] {
   const state = readState();
   if (state) {
-    const matchedPeers = new Set([...state.matches.map(m => m.peer.userId), ...(state.blockedIds ?? []), ...(state.acceptedIds ?? [])]);
-    state.deckIds = sampleDeckCards.filter(c => !matchedPeers.has(c.userId)).map(c => c.userId);
+    const matchedPeers = new Set([...state.matches.map(m => m.peer.userId), ...(state.blockedIds ?? [])]);
+    const candidates = [...sampleDeckCards, ...(state.profile ? demoProfiles(state.profile) : [])].filter(c => !matchedPeers.has(c.userId));
+    state.deckIds = candidates.slice(0, 3).map(c => c.userId);
     writeState(state);
   }
   return getLocalDeck();
@@ -355,6 +358,7 @@ export function removeLocalMatch(matchId: string, block: boolean) {
   if (!state) return;
   const match = state.matches.find(m => m.matchId === matchId);
   if (block && match) state.blockedIds = [...new Set([...(state.blockedIds ?? []), match.peer.userId])];
+  if (match) state.acceptedIds = state.acceptedIds?.filter(id => id !== match.peer.userId);
   state.matches = state.matches.filter(m => m.matchId !== matchId);
   delete state.messages[matchId];
   delete state.meetups[matchId];

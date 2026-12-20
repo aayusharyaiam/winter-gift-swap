@@ -655,10 +655,11 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
         )}
         {sortedMessages.map(message => {
           const own = message.senderId === actor;
+          const system = 'meetupPayload' in message || 'proposalPayload' in message;
           return (
-            <div className={own ? 'bubble own' : 'bubble'} key={message.id}>
+            <div className={system ? 'bubble system-bubble' : own ? 'bubble own' : 'bubble'} key={message.id}>
               <div className="bubble-head">
-                <strong>{'meetupPayload' in message ? 'System' : own ? 'You' : 'Swap partner'}</strong>
+                <strong>{system ? 'System' : own ? 'You' : 'Swap partner'}</strong>
                 <span className="bubble-time">{formatMessageTime(message.createdAt)}</span>
               </div>
               {'meetupPayload' in message ? <MeetupNotice message={message} actor={actor} match={match} meetup={meetup}

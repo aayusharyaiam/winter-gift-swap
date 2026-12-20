@@ -90,7 +90,8 @@ test('activity backfill paginates, recovers older locks and requests, and preser
   t.mock.method(DynamoDBDocumentClient.prototype, 'send', async (command: any) => {
     if (command instanceof ScanCommand) {
       assert.ok(!Object.values(command.input.ExpressionAttributeNames!).includes('hmacSecret'));
-      return command.input.ExclusiveStartKey ? { Items: [{ PK: 'USER#' + actor, SK: 'SWIPE#' + sender, direction: 'RIGHT' }] }
+      return command.input.ExclusiveStartKey ? { Items: [{ PK: 'USER#' + actor, SK: 'SWIPE#' + sender, direction: 'RIGHT' },
+        { PK: 'REPORT#legacy', SK: 'META', reporterId: actor, reportedUserId: sender }] }
         : { Items: [{ PK: 'LOCK#old', SK: 'META', lockId: 'old', matchId: 'pair', userA: actor, userB: sender, meetupTime: '2026-12-01' }], LastEvaluatedKey: { PK: 'next' } };
     }
     assert.ok(command instanceof PutCommand);
@@ -102,8 +103,10 @@ test('activity backfill paginates, recovers older locks and requests, and preser
     return {};
   });
   const db = DynamoDBDocumentClient.from(new (await import('@aws-sdk/client-dynamodb')).DynamoDBClient({}));
-  assert.deepEqual(await backfillActivity(db, 'table', false), { candidates: 3, inserted: 0, applied: false });
-  assert.equal((await backfillActivity(db, 'table', true)).inserted, 2);
+  assert.deepEqual(await backfillActivity(db, 'table', false), { candidates: 5, inserted: 0, applied: false });
+  assert.equal((await backfillActivity(db, 'table', true)).inserted, 4);
   assert.equal((await backfillActivity(db, 'table', true)).inserted, 0);
   assert.equal(records.get('USER#' + sender + '/REQUEST#' + actor).status, 'DECLINED');
+  assert.ok(records.has('USER#' + actor + '/REPORTED#' + sender));
+  assert.ok(records.has('USER#' + sender + '/REPORTEDBY#' + actor));
 });

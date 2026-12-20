@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 // Restore lookup pointers only. Never copy photo URLs, secrets, or private images.
 export async function backfillActivity(db: DynamoDBDocumentClient, table: string, apply: boolean) {
-  const fields = ['PK', 'SK', 'lockId', 'matchId', 'userA', 'userB', 'meetupTime', 'direction', 'createdAt'];
+  const fields = ['PK', 'SK', 'lockId', 'matchId', 'userA', 'userB', 'meetupTime', 'direction', 'createdAt', 'reporterId', 'reportedUserId'];
   const names = Object.fromEntries(fields.map((field, index) => ['#f' + index, field]));
   let cursor: Record<string, any> | undefined;
   let candidates = 0;
@@ -14,6 +14,11 @@ export async function backfillActivity(db: DynamoDBDocumentClient, table: string
       ProjectionExpression: Object.keys(names).join(', '), ExpressionAttributeNames: names, ConsistentRead: true }));
     for (const row of page.Items ?? []) {
       const pointers: Record<string, unknown>[] = [];
+      if (typeof row.PK === 'string' && row.PK.startsWith('REPORT#') && row.SK === 'META' &&
+          typeof row.reporterId === 'string' && typeof row.reportedUserId === 'string') {
+        pointers.push({ PK: 'USER#' + row.reporterId, SK: 'REPORTED#' + row.reportedUserId, createdAt: row.createdAt ?? '' },
+          { PK: 'USER#' + row.reportedUserId, SK: 'REPORTEDBY#' + row.reporterId, createdAt: row.createdAt ?? '' });
+      }
       if (typeof row.PK === 'string' && row.PK.startsWith('LOCK#') && row.SK === 'META' &&
           ['lockId', 'matchId', 'userA', 'userB', 'meetupTime'].every(field => typeof row[field] === 'string')) {
         for (const actor of [row.userA, row.userB]) pointers.push({ PK: 'USER#' + actor, SK: 'MEETUP#' + row.lockId,
