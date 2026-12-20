@@ -399,36 +399,4 @@ These are evident from the code and are not features.
 
 ## Contributors
 
-Contributions are taken from the Git history and the pull request list of this repository. Merge commits are not counted as authored work, and lock files, generated files and data files are left out of the descriptions. Three commits by Aayush Arya carry AI co-author trailers (`38d2a9a` and two merge commits); the other commits carry none.
-
-### Aayush Arya
-
-[@aayusharyaiam](https://github.com/aayusharyaiam) is the repository owner. Commits appear under three author identities, all mapped to this person (a personal address, a display-name-only variant, and the GitHub no-reply address). The commits cover 36 non-merge changes across the whole app.
-
-- **Foundation and campus build-out.** The first campus gift-swap build, the team-specification flow, the BIT Patna venues, and the trust workflow with presence, QR and safety: `c741e11`, `e803111`, `f0dd88d`, `8c5d79d`, `4f3bd9b`, `1a02188`, `3a573d4`.
-- **Frontend redesign and the Giftfold app.** `bd827c7`, `07187ca`, `9a6df03`, `e6e02a9`, `93c4790`, `effbc4c`, `84275f3`.
-- **Signup and account verification.** Signup face detection, required face check for signed-in accounts, and the guide: `d4b3fc3`, `fae050b`, `e81a7ac`.
-- **Meetups, reviews and chat.** Meetup reviews and repeat planning, chat starters, review prompts, and repeat meetup access: `a82a53e`, `7b69c4c`, `c577d1b`.
-- **Profile, discovery and requests.** Campus location details, demo discovery profiles with presence indicators, wishlist request and meetup archive, request notifications: `230b762`, `938094a`, `ebfff68`, `174f0c3`, `b2d893f`.
-- **Deployment and hosting.** Backend packaging and smoke tests in GitHub Actions, automated deployment with face-check route verification, and Amplify dependency resolution: `28f2f05`, `dfc4890`, `25a12e8`, `28a1e74`, `16a120c`, `15dcdc8`, `9f80b84`, `ad0a4cd`.
-- **Badges and spam-warning follow-up.** Fixes that completed the badge and spam-warning feature from PR #9: `38d2a9a`.
-- **Documentation workflow.** `564c3f6`, `67b23ea`.
-
-### Krish
-
-[@ikrishagarwal](https://github.com/ikrishagarwal) (shown as Krish in some commits) contributed 21 non-merge commits and opened PRs #1, #2, #3, #5, #6, #7 and #8.
-
-- **Repository setup and CI.** Git ignore rules (`dc65f64`, PR #1), the pnpm workspace (`c5ee42c`), package scripts (`0467a50`), and the manual AWS SAM deployment workflow (`438d70e`, `d8242b7`, PR #2).
-- **Auth and validation.** Accepting Cognito subject identifiers (`fc37355`, `3dd698b`, PR #3) and shared validators for frontend-only builds (`9c9a8fc`).
-- **Private vibe onboarding and similarity ranking.** `6686355`, PR #7.
-- **Meetups.** Live place search and the shared pin (`9b9fb2a`), system messages and proposal actions (`aca8fde`), editable map pin dragging (`ac314e6`), and the search icon (`76764a7`).
-- **Meetup keepsakes.** The participant photo API (`30c3bb4`), inline photos on check-in (`4edb999`), and the preview layout fix (`bee7f32`, PR #6).
-- **Legal pages, branding and navigation.** Public policies and footer links (`9ece1ec`, PR #5), the gift favicon (`5a82085`), and the pinned mobile navigation (`a441a12`).
-- **Documentation.** Progress and README updates (`1d5e655`, PR #8).
-
-### Vipul Krishna
-
-[@KrishnaVipul14](https://github.com/KrishnaVipul14) (Vipul Krishna) contributed the following two commits and opened PRs #4 and #9.
-
-- **Frontend UI, auth flow and DM chat.** `0bc3a38` (PR #4): the chat thread, the local preview store, the auth flow, the main layout and the stylesheet.
-- **Achievements and spam warnings.** `0d1b0e9` (PR #9): the original badge and achievements pages, badge artwork and detail components, the spam-warning tracking in the backend store, and the chat warning notice. Follow-up fixes were committed under Aayush Arya's account in `38d2a9a`, as listed above.
+See [CONTRIBUTIONS.md](CONTRIBUTIONS.md) for the repository-wide contribution summary and evidence. Counts there cover the reviewed local history through `81c362b`; Git author counts describe commits, not hours, effort, code ownership, or quality. AI co-author trailers appear on some commits and are recorded where present.
